@@ -6,7 +6,7 @@ mecânicas de *Idle Bank Tycoon*, *Idle Supermarket Tycoon* e *Idle Theme
 Park Tycoon*, com apresentação caprichada no espírito de *Township* (sem
 copiar nenhum elemento protegido — tudo aqui é original).
 
-**Estado atual: Etapa 21 — carreira/treinamento, começar do zero com tutorial guiado e padrão de clientes visível (sobre a Etapa 20).**
+**Estado atual: Etapa 22 — identidade visual low-poly de personagens e veículos replicada para todo o jogo (sobre a Etapa 21).**
 Sobre a fundação (01), a construção (02), a economia (03), a equipe
 individual (05), as melhorias/progressão (06), a expansão do mapa (07) e
 as missões/conquistas (08), o shopping agora tem **reputação 0–100**
@@ -713,3 +713,44 @@ número de forma previsível, nenhum fator domina, e os visitantes no mapa
 acompanham o fluxo dentro do limite de performance. Save **v21** guarda
 carreira/XP/habilidades/moral/turnos/treinamentos; save antigo deriva XP
 do nível comprável sem perda.
+
+
+## Etapa 22 — Identidade visual low-poly (personagens e veículos)
+
+Modelos de referência aprovados por Joao e replicados para o jogo inteiro,
+originais e procedurais (sem asset externo, sem copiar as referências):
+geometria angular facetada, proporção adulta, rosto modelado (olhos,
+sobrancelhas, nariz, boca, orelhas), cabelo variado (coque, rabo de
+cavalo, longo, cacheado, moicano, barba/bigode, boina xadrez, boné,
+chapéu de sol, capacete), roupa em camadas com texturas pintadas compactas
+(xadrez, listras, bolinhas) e membros articulados (ombro/cotovelo,
+quadril/joelho).
+
+**Personagens variados, não cópias com cor trocada**: visitantes adulta de
+vestido, adulto de paletó/barba, casual, adolescente de moletom/mochila,
+criança, idosa e idoso de bengala (proporções próprias), **famílias**
+passeando com criança ao lado, funcionários por cargo com uniforme
+identificável (atendente de avental, vendedor, caixa de viseira,
+supervisor de boné/prancheta, gerente de terno com a cor do candidato,
+segurança de quepe/óculos/rádio, limpeza com vassoura/carrinho, técnico de
+capacete/maleta, atendimento de headset) com crachá da carreira, e
+**entregadores** de uniforme com caixa que aparecem quando há pedido de
+fornecedor pendente e caminham até a loja do pedido. Animações ligadas aos
+sistemas existentes: caminhar, correr (crianças/adolescentes), parar,
+virar, conversar, esperar na fila (celular), sentar nos bancos/mesas, usar
+lojas/atrações, trabalhar (varrer, consertar, caixa, atender), subir de
+escada rolante/elevador e **entrar/sair dos veículos** no estacionamento.
+
+**Veículos detalhados nos 8 tipos** — popular, sedã, SUV, esportivo,
+entrega (furgão com baú/logo), van, táxi (faixa xadrez + letreiro) e
+ônibus (letreiro de destino, porta, janelas) — carroceria facetada por
+perfil, vidros com colunas, grade, faróis/lanternas, retrovisores,
+para-choques cromados e rodas com pneu/faixa/calota/raios **girando com a
+distância**. Estacionam nas vagas reais sem sobrepor; táxi/ônibus/entrega
+circulam na rua. Nada de caixa com rodas.
+
+**Performance**: personagem ~10–12 malhas articulado perto e **1 malha
+fundida** no LOD distante (visão geral/qualidade baixa), veículo ~5
+malhas, estacionados fundidos de longe e fração de agentes do
+auto-qualidade preservada. Nenhuma regra/economia/save mudou (save segue
+v21); é visual/animação sobre os sistemas existentes.

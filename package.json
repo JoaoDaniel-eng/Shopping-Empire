@@ -3,7 +3,7 @@
     "pg": "^8.23.1",
     "three": "^0.187.0"
   },
-  "description": "Shopping Empire — jogo idle de gerenciamento e expansão de shopping center (Etapa 21 — carreira, treinamento, começar do zero e padrão de clientes + save na nuvem)",
+  "description": "Shopping Empire — jogo idle de gerenciamento e expansão de shopping center (Etapa 22 — identidade visual low-poly de personagens e veículos + save na nuvem)",
   "devDependencies": {
     "playwright-core": "^1.66.0",
     "vite": "^8.4.4",
@@ -24,7 +24,7 @@
     "start": "node server/index.js"
   },
   "type": "module",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "engines": {
     "node": ">=20"
   }

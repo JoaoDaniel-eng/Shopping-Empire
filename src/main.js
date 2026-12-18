@@ -753,6 +753,20 @@ function syncInventoryScene() {
     outCount: store.outCount,
     displayLevel: store.displayLevel,
   })));
+  // Entregadores (Etapa 22): um por pedido pendente, até a loja do pedido.
+  const pending = (state.inventory?.orders ?? [])
+    .filter((order) => order.status === 'pendente')
+    .slice(0, 4)
+    .map((order) => {
+      const instance = state.stores.find((s) => s.id === order.storeId);
+      const lot = instance ? lotById(instance.lotId) : null;
+      return lot ? {
+        storeId: order.storeId, x: lot.x, z: lot.z,
+        rotationY: lot.rotationY ?? 0, floor: instance.floor ?? 0,
+      } : null;
+    })
+    .filter(Boolean);
+  visitors.setDeliveryScenario(pending);
 }
 
 /** Ações do painel de estoque (Etapa 20): pedido/preço/promo/automação. */
@@ -3030,8 +3044,8 @@ function updatePerformanceLod(force = false) {
   if (!force && key === lastLodKey) return;
   lastLodKey = key;
   world.setPerformanceProfile(far);
-  visitors.setPerformanceProfile(agentFraction);
-  staffFigures.setPerformanceProfile(Math.max(0.25, agentFraction * 0.8));
+  visitors.setPerformanceProfile(agentFraction, far);
+  staffFigures.setPerformanceProfile(Math.max(0.25, agentFraction * 0.8), far);
 }
 
 /** Um degrau de qualidade conforme o FPS medido (testável sem esperar). */
@@ -3404,6 +3418,7 @@ hudRef = hud;
 syncArchitectureScene();
 syncDecorationScene();
 syncParkingScene();
+syncInventoryScene();
 syncProgression({ announce: false });
 hud.updateStats(hudStats(), visitors.count, {
   netPerMin: computeEconomy(state).totals.netPerMin, immediate: true,
@@ -3713,7 +3728,7 @@ function screenPosition(x, y, z) {
 }
 
 window.__SHOPPING_EMPIRE__ = {
-  version: '0.21.0-etapa21',
+  version: '0.22.0-etapa22',
   guidanceReport: () => syncGuidance(),
   restartTutorial: () => { restartTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
   skipTutorial: () => { skipTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
@@ -3727,6 +3742,13 @@ window.__SHOPPING_EMPIRE__ = {
     lod: world.performanceState(),
     visitorFraction: visitors.performanceFraction,
     staffFraction: staffFigures.performanceFraction,
+  }),
+  lowpolyState: () => ({
+    visitors: visitors.lowpolyState(),
+    staffFarLod: staffFigures.farLod,
+    staffCount: staffFigures.count,
+    patrols: staffFigures.departmentState(),
+    parking: world.parkingState?.() ?? null,
   }),
   setQuality: applyQuality,
   evaluateAutoQuality: (fps) => {

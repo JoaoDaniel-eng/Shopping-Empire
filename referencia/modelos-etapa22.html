@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Shopping Empire — Etapa 22 Fase 1: modelos de referência low-poly</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; font-family: system-ui, sans-serif; }
+  #label {
+    position: fixed; left: 18px; bottom: 16px; z-index: 2; color: #3c2a20;
+    background: rgba(255, 248, 235, 0.92); border-radius: 14px; padding: 10px 16px;
+    font-size: 19px; font-weight: 650; box-shadow: 0 4px 18px rgba(60, 42, 32, 0.25);
+  }
+  #label small { display: block; font-size: 13px; font-weight: 500; color: #7a5c48; margin-top: 2px; }
+  canvas { display: block; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "../node_modules/three/build/three.module.js",
+  "three/addons/": "../node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="label"></div>
+<script type="module">
+import * as THREE from 'three';
+import {
+  createVisitorFemale, createVisitorMale, createEmployeeFemale,
+  createSecurityGuard, createSedan, poseWalk, poseIdle, poseAttend,
+  rollWheels, modelStats,
+} from '../src/scene/lowpolyModels.js';
+import { createVehicleModel } from '../src/scene/parkingVehicles.js';
+import { createStoreModel } from '../src/scene/stores.js';
+import { storeDefById } from '../src/data/catalog.js';
+import { createTree, createBench, createLamp, createFountain, createPlanter } from '../src/scene/props.js';
+import { mat, box, cylinder, sphere } from '../src/scene/materials.js';
+
+const params = new URLSearchParams(location.search);
+const view = params.get('view') ?? 'grupo';
+const fixedTime = params.has('t') ? Number(params.get('t')) : null;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfe3f2);
+scene.fog = new THREE.Fog(0xbfe3f2, 90, 190);
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 400);
+
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
+sun.position.set(18, 30, 14);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -30; sun.shadow.camera.right = 30;
+sun.shadow.camera.top = 30; sun.shadow.camera.bottom = -30;
+scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x8a9a6a, 0.95));
+
+const label = document.getElementById('label');
+const setLabel = (title, sub) => { label.innerHTML = `${title}<small>${sub}</small>`; };
+
+function ground(w = 90, d = 90, color = 0x7cc464) {
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(color, { roughness: 1 }));
+  g.rotation.x = -Math.PI / 2;
+  g.receiveShadow = true;
+  scene.add(g);
+  return g;
+}
+function plazaFloor(w, d, x = 0, z = 0) {
+  const floor = box(w, 0.18, d, 0xe9dcc3);
+  floor.position.set(x, 0.09, z);
+  scene.add(floor);
+  const trim = box(w + 0.5, 0.1, d + 0.5, 0xd96c4f);
+  trim.position.set(x, 0.03, z);
+  scene.add(trim);
+}
+function road(x, z, length) {
+  const r = box(length, 0.06, 7, 0x4a4f57);
+  r.position.set(x, 0.03, z);
+  scene.add(r);
+  for (let i = -length / 2 + 2; i < length / 2; i += 4) {
+    const stripe = box(2, 0.075, 0.28, 0xf4f1ea);
+    stripe.position.set(x + i, 0.045, z);
+    scene.add(stripe);
+  }
+}
+
+const animated = []; // { model, kind: 'walk'|'idle'|'attend', speed }
+function place(model, x, z, ry = 0, kind = 'idle') {
+  model.position.set(x, 0.18, z);
+  model.rotation.y = ry;
+  scene.add(model);
+  if (model.userData.rig) animated.push({ model, kind, offset: x * 1.7 + z });
+  return model;
+}
+
+// Personagem ATUAL do jogo (cápsula + esfera sem rosto), para o antes/depois.
+function currentFigure() {
+  const figure = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const leg = cylinder(0.11, 0.13, 0.72, 0x3d4a6b, 9);
+    leg.position.set(side * 0.15, 0.42, 0);
+    const shoe = sphere(0.14, 0xffffff);
+    shoe.scale.set(0.9, 0.55, 1.35);
+    shoe.position.set(side * 0.15, 0.08, 0.06);
+    figure.add(leg, shoe);
+    const arm = cylinder(0.09, 0.1, 0.62, 0xe94f64, 9);
+    arm.position.set(side * 0.42, 1.2, 0);
+    arm.rotation.z = side * 0.16;
+    figure.add(arm);
+  }
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.5, 4, 10), mat(0xe94f64, { roughness: 0.8 }));
+  body.position.y = 1.22;
+  body.castShadow = true;
+  const head = sphere(0.3, 0xf2c79b);
+  head.position.y = 1.92;
+  const hair = sphere(0.315, 0x3a2a1c);
+  hair.scale.set(1, 0.82, 1);
+  hair.position.set(0, 2.02, -0.04);
+  figure.add(body, head, hair);
+  return figure;
+}
+
+const stats = {};
+function register(name, model) { stats[name] = modelStats(model); return model; }
+
+const views = {
+  'close-visitante': () => {
+    ground(); plazaFloor(14, 10);
+    place(register('visitanteFeminina', createVisitorFemale()), 0, 0, 0.5, 'walk');
+    camera.position.set(3.4, 2.6, 6.4); camera.lookAt(0, 1.25, 0);
+    setLabel('Visitante — novo modelo', 'vestido em camadas, rosto modelado, sacola de compras, caminhando');
+  },
+  'close-visitante-homem': () => {
+    ground(); plazaFloor(14, 10);
+    place(register('visitanteMasculino', createVisitorMale()), 0, 0, 0.5, 'walk');
+    camera.position.set(3.4, 2.6, 6.4); camera.lookAt(0, 1.25, 0);
+    setLabel('Visitante — novo modelo', 'barba modelada, boina xadrez, paletó com lapela e pasta');
+  },
+  'close-funcionaria': () => {
+    ground(); plazaFloor(14, 10);
+    place(register('funcionaria', createEmployeeFemale()), 0, 0, 0.45, 'attend');
+    camera.position.set(3.4, 2.6, 6.4); camera.lookAt(0, 1.25, 0);
+    setLabel('Funcionária de loja — novo modelo', 'uniforme, avental listrado, crachá, rabo de cavalo');
+  },
+  'close-seguranca': () => {
+    ground(); plazaFloor(14, 10);
+    place(register('seguranca', createSecurityGuard()), 0, 0, 0.45, 'idle');
+    camera.position.set(3.4, 2.6, 6.4); camera.lookAt(0, 1.3, 0);
+    setLabel('Segurança — novo modelo', 'quepe com brasão, óculos, rádio, distintivo e cinto de utilidades');
+  },
+  'close-seda': () => {
+    ground(); road(0, 0, 30);
+    const sedan = register('seda', createSedan());
+    sedan.position.set(0, 0.06, 0);
+    sedan.rotation.y = -0.5;
+    scene.add(sedan);
+    animated.push({ vehicle: sedan });
+    camera.position.set(6.8, 2.9, 7.2); camera.lookAt(0, 0.7, 0);
+    setLabel('Sedã — novo modelo', 'carroceria facetada, grade com filetes, faróis duplos, cromados e rodas com calota');
+  },
+  grupo: () => {
+    ground(); plazaFloor(26, 13); road(0, 9.5, 44);
+    place(register('visitanteFeminina', createVisitorFemale()), -6.4, 0.4, 0.55, 'walk');
+    place(register('visitanteMasculino', createVisitorMale()), -3.4, -0.4, 0.35, 'walk');
+    place(register('funcionaria', createEmployeeFemale()), -0.4, 0.4, 0.45, 'attend');
+    place(register('seguranca', createSecurityGuard()), 2.6, -0.4, 0.3, 'idle');
+    const sedan = register('seda', createSedan());
+    sedan.position.set(7.4, 0.06, 7.4);
+    sedan.rotation.y = Math.PI + 0.12;
+    scene.add(sedan);
+    animated.push({ vehicle: sedan });
+    for (const [x, z, s] of [[-11, -4, 1.1], [11.5, -4.5, 1.25], [-9, 5.5, 0.9]]) {
+      const tree = createTree(x * 3 + 7, s, x > 0);
+      tree.position.set(x, 0, z);
+      scene.add(tree);
+    }
+    camera.position.set(12, 9.5, 21); camera.lookAt(0.5, 1, 1.8);
+    setLabel('Etapa 22 — modelos de referência', 'visitantes, funcionária, segurança e sedã no novo estilo low-poly');
+  },
+  variantes: () => {
+    ground(); plazaFloor(30, 12);
+    const variants = [
+      createVisitorFemale({ skin: 0x7a4a2b, hair: 0x14100c, dress: '#2e7d7b', cardigan: 0xf2b544 }),
+      createVisitorFemale({ skin: 0xffd9b3, hair: 0xd9b26a, dress: '#7a5aa0', cardigan: 0xe94f64 }),
+      createVisitorMale({ skin: 0xf2c79b, hair: 0x8a5a2b, jacket: 0x2e5c5a, trousers: 0x77502f }),
+      createEmployeeFemale({ skin: 0xf2c79b, hair: 0xb9502f, uniform: 0xe94f64 }),
+      createSecurityGuard({ skin: 0xd99e6a }),
+    ];
+    variants.forEach((m, i) => place(m, -8 + i * 4, (i % 2) * 1.4 - 0.7, 0.4, i % 2 ? 'idle' : 'walk'));
+    const colors = [0xc0392b, 0x2e7d5b, 0xf4f1ea];
+    colors.forEach((c, i) => {
+      const car = createSedan(c);
+      car.position.set(-7 + i * 7, 0.06, 7.6);
+      car.rotation.y = Math.PI - 0.35;
+      scene.add(car);
+    });
+    road(0, 8.6, 40);
+    camera.position.set(0, 9, 21); camera.lookAt(0, 1, 1.6);
+    setLabel('Variedade sem cópia', 'tons de pele, cabelos, roupas e cores de carro diferentes');
+  },
+  'antes-depois': () => {
+    ground(); plazaFloor(26, 12); road(0, 8.8, 42);
+    const before = currentFigure();
+    before.position.set(-5.6, 0.18, 0);
+    before.rotation.y = 0.45;
+    scene.add(before);
+    place(createVisitorFemale(), -1.6, 0, 0.45, 'walk');
+    const oldCar = createVehicleModel('seda', 0x3f7fbf);
+    oldCar.position.set(-4.6, 0.06, 8.4);
+    oldCar.rotation.y = Math.PI - 0.3;
+    scene.add(oldCar);
+    const sedan = createSedan();
+    sedan.position.set(4.8, 0.06, 8.4);
+    sedan.rotation.y = Math.PI - 0.3;
+    scene.add(sedan);
+    camera.position.set(0, 7.6, 19.5); camera.lookAt(0, 1, 2.2);
+    setLabel('Antes × depois', 'esquerda: personagem e carro atuais · direita: novos modelos');
+  },
+  'mapa-perto': () => mapScene(17, 13, 21, 'No mapa — zoom de jogo perto'),
+  'mapa-longe': () => mapScene(34, 30, 42, 'No mapa — visão geral do jogo'),
+};
+
+function mapScene(cx, cy, cz, title) {
+  ground(150, 150);
+  plazaFloor(56, 40, 0, -4);
+  road(0, 21, 90);
+  const cafe = createStoreModel(storeDefById('cafeteria'));
+  cafe.position.set(-15, 0.18, -10);
+  scene.add(cafe);
+  const fashion = createStoreModel(storeDefById('roupas'));
+  fashion.position.set(13, 0.18, -12);
+  scene.add(fashion);
+  const fountain = createFountain();
+  fountain.group.position.set(0, 0.18, 2);
+  scene.add(fountain.group);
+  for (const [x, z, s, b] of [[-24, 6, 1.2, false], [24, 4, 1.35, true], [-7, 12, 1, false], [9, 13, 1.15, true], [26, -16, 1.2, false]]) {
+    const tree = createTree(x + 40, s, b);
+    tree.position.set(x, 0, z);
+    scene.add(tree);
+  }
+  for (const [x, z, ry] of [[-5, 7, 0.6], [6, -3, -0.8]]) {
+    const bench = createBench();
+    bench.position.set(x, 0.18, z);
+    bench.rotation.y = ry;
+    scene.add(bench);
+  }
+  for (const [x, z] of [[-10, 8], [11, 7], [0, -8]]) {
+    const lamp = createLamp();
+    lamp.position.set(x, 0.18, z);
+    scene.add(lamp);
+    const planter = createPlanter(x + 9, 1);
+    planter.position.set(x + 2.4, 0.18, z + 1);
+    scene.add(planter);
+  }
+  place(createVisitorFemale(), -3.4, 6.5, 0.7, 'walk');
+  place(createVisitorMale(), -0.8, 8.6, 0.4, 'walk');
+  place(createEmployeeFemale(), -11.5, 1.5, 0.9, 'attend');
+  place(createSecurityGuard(), 4.6, 5.2, -0.4, 'idle');
+  place(createVisitorFemale({ skin: 0xa96b42, dress: '#3a9ad9', cardigan: 0xfff3df }), 8.2, 9.4, -0.8, 'walk');
+  const sedan = createSedan();
+  sedan.position.set(7, 0.06, 19.4);
+  sedan.rotation.y = Math.PI;
+  scene.add(sedan);
+  animated.push({ vehicle: sedan });
+  const sedan2 = createSedan(0xc0392b);
+  sedan2.position.set(-13, 0.06, 22.6);
+  scene.add(sedan2);
+  camera.position.set(cx, cy, cz);
+  camera.lookAt(0, 0.8, 1);
+  setLabel(title, 'modelos novos na praça, lojas e rua do Shopping Empire');
+}
+
+(views[view] ?? views.grupo)();
+
+let last = performance.now();
+function frame(now) {
+  const t = fixedTime ?? now / 1000;
+  for (const item of animated) {
+    if (item.vehicle) {
+      if (fixedTime === null) rollWheels(item.vehicle, 0.016 * 2.2);
+      continue;
+    }
+    if (item.kind === 'walk') poseWalk(item.model, t * 5.2 + item.offset);
+    else if (item.kind === 'attend') poseAttend(item.model, t + item.offset);
+    else poseIdle(item.model, t + item.offset);
+  }
+  renderer.render(scene, camera);
+  window.__REF__ = {
+    view, stats,
+    drawCalls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+  };
+  if (fixedTime === null) requestAnimationFrame(frame);
+  last = now;
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

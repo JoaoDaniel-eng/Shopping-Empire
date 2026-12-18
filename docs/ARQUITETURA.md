@@ -1265,3 +1265,30 @@ escala de porte em grupo interno não regrediram o LOD.
   persistência, mobile, zero console; capturas `screenshots/etapa21-*.png`).
   Simulação do zero: 1ª loja 0 min, 2ª 6, 3ª 11, nível 2 aos 16,
   expansão 26, atração 126, 1º andar 151 min.
+
+
+### Etapa 22 — Identidade visual low-poly replicada
+
+- **Biblioteca** (`src/scene/lowpolyModels.js`): modelos originais
+  procedurais — segmentos articulados fundidos por cores de vértice +
+  texturas pintadas em canvas (cache compartilhado). Fase 1 (referência
+  aprovada): visitante F/M, funcionária, segurança, sedã. Fase 2:
+  `createVisitorVariant` (7 arquétipos), `createStaffVariant` (11 funções
+  com uniforme/carreira), `createVehicleVariant` (8 tipos, rodas em
+  `userData.wheels` + `rollWheels`), poses
+  caminhar/correr/sentar/conversar/fila/trabalhar e LOD
+  `buildFarVersion`/`withFarLod` (1 malha fundida de longe).
+- **Integração**: `visitors.js` (passeio, famílias com criança acompanhante,
+  descanso/sentar, pavimentos, atrações, entregadores por pedido pendente
+  via `setDeliveryScenario`), `staffFigures.js` (equipes de loja e
+  patrulhas operacionais), `parkingVehicles.js` (tipos por peso no
+  estacionamento, tráfego de rua com táxi/ônibus/entrega/esportivo,
+  pedestres entrando/saindo dos carros, rodas girando por distância).
+  `main.js` passa o `far` do LOD por distância/qualidade e sincroniza os
+  entregadores em `syncInventoryScene`. Sem mudança de regra/economia;
+  save continua v21.
+- **Verificação**: `tests/lowpoly.test.js` (5 testes: arquétipos, funções,
+  poses, LOD, veículos/rodas) + `scripts/verify-etapa22.mjs` (headless
+  desktop/mobile: gente variada/famílias, funcionários, entregadores,
+  tipos de veículo, LOD na visão geral, draw calls/FPS, zero console;
+  capturas `screenshots/etapa22-fase2-*.png`).

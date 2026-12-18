@@ -15,15 +15,12 @@
 
 import * as THREE from 'three';
 import { AMBIENT_VISITORS } from '../data/catalog.js';
-import { cylinder, mat, sphere } from './materials.js';
 import { seeded } from './props.js';
-import { mergeVertexColored } from './mergeStatic.js';
 import { FLOOR_HEIGHT } from '../data/floorsConfig.js';
-
-const SHIRTS = [0xe94f64, 0x3a9ad9, 0xf2b544, 0x2e7d7b, 0xb388eb, 0xf2785c, 0x7cc464, 0xffffff];
-const PANTS = [0x3d4a6b, 0x77502f, 0x4a4a52, 0x8a5a7a, 0x2e5c5a];
-const SKINS = [0xf2c79b, 0xd99e6a, 0xa96b42, 0x7a4a2b, 0xffd9b3];
-const HAIRS = [0x3a2a1c, 0x14100c, 0x8a5a2b, 0xd9b26a, 0xb0b0b0, 0xe94f64];
+import {
+  createStaffVariant, createVisitorVariant, poseIdle, poseQueue, poseRun,
+  poseSit, poseTalk, poseWalk, poseWork, withFarLod,
+} from './lowpolyModels.js';
 
 /** Rotas fechadas pelos caminhos do mapa (pontos em unidades de mundo). */
 const ROUTES = [
@@ -99,83 +96,18 @@ const SECTOR_ROUTES = {
   ],
 };
 
-function createVisitorFigure(rand) {
-  const figure = new THREE.Group();
-  const shirt = SHIRTS[Math.floor(rand() * SHIRTS.length)];
-  const pants = PANTS[Math.floor(rand() * PANTS.length)];
-  const skin = SKINS[Math.floor(rand() * SKINS.length)];
-  const hair = HAIRS[Math.floor(rand() * HAIRS.length)];
-  const child = rand() > 0.82;
-  const scale = child ? 0.68 : 0.92 + rand() * 0.16;
-
-  // Pernas (balançam ao andar).
-  const legs = [];
-  for (const side of [-1, 1]) {
-    const leg = new THREE.Group();
-    const limb = cylinder(0.11, 0.13, 0.72, pants, 9);
-    limb.position.y = -0.36;
-    const shoe = sphere(0.14, 0xffffff, { roughness: 0.6 });
-    shoe.scale.set(0.9, 0.55, 1.35);
-    shoe.position.set(0, -0.72, 0.06);
-    leg.add(limb, shoe);
-    leg.position.set(side * 0.15, 0.78, 0);
-    legs.push(leg);
-    figure.add(leg);
-  }
-  // Corpo arredondado.
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.5, 4, 10), mat(shirt, { roughness: 0.8 }));
-  body.position.y = 1.22;
-  body.castShadow = true;
-  figure.add(body);
-  // Braços (balançam em oposição às pernas).
-  const arms = [];
-  for (const side of [-1, 1]) {
-    const arm = new THREE.Group();
-    const limb = cylinder(0.09, 0.1, 0.62, shirt, 9);
-    limb.position.y = -0.3;
-    const hand = sphere(0.1, skin);
-    hand.position.y = -0.64;
-    arm.add(limb, hand);
-    arm.position.set(side * 0.42, 1.48, 0);
-    arm.rotation.z = side * 0.16;
-    arms.push(arm);
-    figure.add(arm);
-  }
-  // Cabeça, cabelo e (às vezes) boné ou sacola de compras.
-  const head = sphere(0.3, skin, { roughness: 0.65 });
-  head.position.y = 1.92;
-  figure.add(head);
-  if (rand() > 0.35) {
-    const hairCap = sphere(0.315, hair, { roughness: 0.9 });
-    hairCap.scale.set(1, 0.82, 1);
-    hairCap.position.set(0, 2.02, -0.04);
-    figure.add(hairCap);
-  } else {
-    const capTop = sphere(0.32, shirt, { roughness: 0.8 });
-    capTop.scale.set(1, 0.55, 1);
-    capTop.position.y = 2.08;
-    const brim = cylinder(0.3, 0.34, 0.06, shirt, 14);
-    brim.scale.z = 1.25;
-    brim.position.set(0, 2.02, 0.22);
-    figure.add(capTop, brim);
-  }
-  if (rand() > 0.55) {
-    const bag = new THREE.Group();
-    const bagBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.34, 0.44, 0.18),
-      mat(SHIRTS[Math.floor(rand() * SHIRTS.length)], { roughness: 0.7 }),
-    );
-    bagBody.castShadow = true;
-    bag.add(bagBody);
-    bag.position.set(0.52, 0.62, 0.05);
-    figure.add(bag);
-  }
-  figure.scale.setScalar(scale);
-  // Corpo/cabeça/cabelo/sacola numa malha só (cores por vértice) e cada
-  // perna/braço animado também: ~5 malhas por visitante em vez de ~10.
-  mergeVertexColored(figure, new Set([...legs, ...arms]));
-  for (const limb of [...legs, ...arms]) mergeVertexColored(limb);
-  return { figure, legs, arms };
+/**
+ * Personagem low-poly variado (Etapa 22): arquétipos com silhueta própria
+ * (vestido, paletó/barba, casual, adolescente, criança, idosos), rosto,
+ * roupa em camadas e membros articulados; LOD distante fundido em 1 malha.
+ */
+function createVisitorFigure(rand, archetype = null) {
+  const model = createVisitorVariant(rand, archetype);
+  const lod = withFarLod(model);
+  return {
+    figure: lod.group, model, lod,
+    kind: model.userData.kind, baseScale: model.userData.baseScale ?? 1,
+  };
 }
 
 /**
@@ -191,10 +123,20 @@ export function createVisitors(count = AMBIENT_VISITORS) {
   for (let i = 0; i < maxVisitors; i++) {
     const rand = seeded(7919 * (i + 3) + 104729);
     rand(); rand();
-    const { figure, legs, arms } = createVisitorFigure(rand);
+    const { figure, model, lod, kind } = createVisitorFigure(rand);
+    // Famílias: parte dos adultos passeia com uma criança ao lado, de mão
+    // dada no ritmo do adulto (mesma rota, fase própria).
+    let companion = null;
+    if (i % 6 === 2 && ['adulta-vestido', 'adulto-paleto', 'casual'].includes(kind)) {
+      const childRand = seeded(31337 * (i + 11));
+      childRand(); childRand();
+      companion = createVisitorFigure(childRand, 'crianca');
+      companion.figure.position.set(0.92, 0, 0.18);
+      figure.add(companion.figure);
+    }
     group.add(figure);
     walkers.push({
-      figure, legs, arms, curve: null,
+      figure, model, lod, kind, companion, curve: null,
       offset: rand(),
       speedFactor: 0.55 + rand() * 0.5,
       phase: rand() * Math.PI * 2,
@@ -254,11 +196,11 @@ export function createVisitors(count = AMBIENT_VISITORS) {
   for (let i = 0; i < maxResters; i++) {
     const rand = seeded(424243 * (i + 5) + 97);
     rand(); rand();
-    const { figure, legs, arms } = createVisitorFigure(rand);
+    const { figure, model, lod, kind } = createVisitorFigure(rand);
     figure.visible = false;
     group.add(figure);
     resters.push({
-      figure, legs, arms, spot: null, mode: 'hidden',
+      figure, model, lod, kind, spot: null, mode: 'hidden',
       timer: 0, phase: rand() * Math.PI * 2, angle: rand() * Math.PI * 2,
       x: 0, z: 0, y: 0,
     });
@@ -324,37 +266,30 @@ export function createVisitors(count = AMBIENT_VISITORS) {
         }
       }
       if (rester.mode === 'sitting') {
-        // Pose de sentado: quadril no assento, pernas dobradas para frente.
-        rester.figure.position.set(spot.x, (spot.y ?? 0) + 0.52 - 0.74, spot.z);
+        // Sentado no banco: quadril no assento, coxas/canelas articuladas,
+        // conversando/gesticulando de leve.
+        rester.figure.position.set(
+          spot.x, (spot.y ?? 0) + 0.52 - 0.58 * rester.model.scale.x, spot.z,
+        );
         rester.figure.rotation.y = spot.rotation ?? 0;
-        rester.legs[0].rotation.x = -1.35;
-        rester.legs[1].rotation.x = -1.35;
-        rester.arms[0].rotation.x = Math.sin(t * 1.6 + rester.phase) * 0.12 - 0.25;
-        rester.arms[1].rotation.x = -Math.sin(t * 1.6 + rester.phase) * 0.12 - 0.25;
+        poseSit(rester.model, t + rester.phase);
       } else if (rester.mode === 'resting') {
-        const sway = Math.sin(t * 1.3 + rester.phase) * 0.04;
-        rester.figure.position.set(spot.x, (spot.y ?? 0) + Math.abs(sway), spot.z);
+        rester.figure.position.set(spot.x, spot.y ?? 0, spot.z);
         rester.figure.rotation.y = (spot.rotation ?? 0) + Math.sin(t * 0.4 + rester.phase) * 0.5;
-        rester.legs[0].rotation.x = sway;
-        rester.legs[1].rotation.x = -sway;
-        rester.arms[0].rotation.x = -sway * 0.7;
-        rester.arms[1].rotation.x = sway * 0.7;
+        // Descansando: conversa com gestos ou espera olhando o celular.
+        if (Math.floor(rester.phase * 10) % 2 === 0) poseTalk(rester.model, t + rester.phase);
+        else poseQueue(rester.model, t + rester.phase);
       } else {
         // Passeio curto ao redor da decoração, voltando para sentar.
         rester.angle += dt * 0.55;
         const radius = 2.1;
         const cx = spot.x + Math.cos(rester.angle) * radius;
         const cz = spot.z + Math.sin(rester.angle) * radius;
-        const bob = Math.abs(Math.sin(t * 6.4 + rester.phase)) * 0.07;
-        rester.figure.position.set(cx, (spot.y ?? 0) + bob, cz);
+        rester.figure.position.set(cx, spot.y ?? 0, cz);
         rester.figure.rotation.y = Math.atan2(
           -Math.sin(rester.angle), Math.cos(rester.angle),
         );
-        const swing = Math.sin(t * 6.4 + rester.phase) * 0.55;
-        rester.legs[0].rotation.x = swing;
-        rester.legs[1].rotation.x = -swing;
-        rester.arms[0].rotation.x = -swing * 0.7;
-        rester.arms[1].rotation.x = swing * 0.7;
+        poseWalk(rester.model, t * 6.4 + rester.phase, 0.8);
       }
     }
   }
@@ -383,11 +318,11 @@ export function createVisitors(count = AMBIENT_VISITORS) {
   for (let i = 0; i < 14; i++) {
     const rand = seeded(987654 * (i + 7) + 31);
     rand(); rand();
-    const { figure, legs, arms } = createVisitorFigure(rand);
+    const { figure, model, lod, kind } = createVisitorFigure(rand);
     figure.visible = false;
     group.add(figure);
     floorAgents.push({
-      figure, legs, arms, phase: rand() * Math.PI * 2,
+      figure, model, lod, kind, phase: rand() * Math.PI * 2,
       path: [], index: 0, mode: 'idle', timer: i * 0.7, floor: 0,
       destination: null, transport: null, queueing: false,
     });
@@ -560,9 +495,9 @@ export function createVisitors(count = AMBIENT_VISITORS) {
         || ['escalator', 'elevator', 'stairs', 'waitElevator'].includes(agent.mode));
       if (agent.mode === 'queue' || agent.mode === 'dwell') {
         agent.timer -= dt;
-        const sway = Math.sin(t * 1.7 + agent.phase) * 0.05;
-        agent.legs[0].rotation.x = sway;
-        agent.legs[1].rotation.x = -sway;
+        // Fila: esperando no celular; na loja: conversando/olhando a vitrine.
+        if (agent.mode === 'queue') poseQueue(agent.model, t + agent.phase);
+        else poseTalk(agent.model, t + agent.phase);
         if (agent.timer <= 0) {
           agent.index += 1;
           agent.mode = 'moving';
@@ -622,15 +557,18 @@ export function createVisitors(count = AMBIENT_VISITORS) {
         pos.z += (dz / dist) * step;
         agent.figure.rotation.y = Math.atan2(dx, dz);
       }
-      const bob = riding ? 0.015 : Math.abs(Math.sin(t * 6.4 + agent.phase)) * 0.07;
-      agent.figure.position.y = pos.y + bob;
-      const swing = riding
-        ? Math.sin(t * 2 + agent.phase) * 0.08
-        : Math.sin(t * 6.4 + agent.phase) * 0.55;
-      agent.legs[0].rotation.x = swing;
-      agent.legs[1].rotation.x = -swing;
-      agent.arms[0].rotation.x = riding ? -0.55 : -swing * 0.7;
-      agent.arms[1].rotation.x = riding ? -0.55 : swing * 0.7;
+      agent.figure.position.y = pos.y;
+      if (riding) {
+        // Escada rolante/escada: parado segurando o corrimão.
+        poseIdle(agent.model, t + agent.phase);
+        const { arms } = agent.model.userData.rig;
+        arms[0].shoulder.rotation.x = -0.55;
+        arms[1].shoulder.rotation.x = -0.55;
+      } else if (agent.kind === 'crianca' || agent.kind === 'adolescente') {
+        poseRun(agent.model, t * 8.6 + agent.phase);
+      } else {
+        poseWalk(agent.model, t * 6.4 + agent.phase);
+      }
     }
   }
 
@@ -645,11 +583,13 @@ export function createVisitors(count = AMBIENT_VISITORS) {
   for (let i = 0; i < 28; i++) {
     const rand = seeded(555001 * (i + 3) + 77);
     rand(); rand();
-    const { figure, legs, arms } = createVisitorFigure(rand);
+    const { figure, model, lod, kind, baseScale } = createVisitorFigure(
+      rand, i % 5 === 3 ? 'crianca' : null,
+    );
     figure.visible = false;
     group.add(figure);
     attractionAgents.push({
-      figure, legs, arms, baseScale: figure.scale.x,
+      figure, model, lod, kind, baseScale,
       phase: rand() * Math.PI * 2, slot: null, mode: 'hidden',
       timer: 0, x: 0, z: 0, y: 0, strollDir: 1,
     });
@@ -755,8 +695,8 @@ export function createVisitors(count = AMBIENT_VISITORS) {
       }
       agent.figure.scale.setScalar(
         slot.interaction === 'kids' && slot.kind === 'use'
-          ? 0.62
-          : agent.baseScale,
+          ? 0.62 / agent.baseScale
+          : 1,
       );
       if (!same) {
         agent.mode = 'walk';
@@ -796,7 +736,8 @@ export function createVisitors(count = AMBIENT_VISITORS) {
       agent.figure.visible = perfVisible(agentIndex, attractionAgents.length)
         && (active === 0 || slot.floor === active || slot.floor === 0);
       if (!agent.figure.visible) return;
-      const { figure, legs, arms } = agent;
+      const { figure, model } = agent;
+      const rig = model.userData.rig;
       const phase = agent.phase;
       if (agent.mode === 'walk' || agent.mode === 'leave') {
         const tx = agent.mode === 'walk' ? slot.x : slot.approachX;
@@ -824,15 +765,9 @@ export function createVisitors(count = AMBIENT_VISITORS) {
           agent.z += (dz / dist) * step;
           figure.rotation.y = Math.atan2(dx, dz);
         }
-        const bob = Math.abs(Math.sin(t * 6.4 + phase)) * 0.07;
-        figure.position.set(agent.x, slot.y + bob, agent.z);
-        const swing = Math.sin(t * 6.4 + phase) * 0.55;
-        legs[0].rotation.x = swing;
-        legs[1].rotation.x = -swing;
-        arms[0].rotation.x = -swing * 0.7;
-        arms[1].rotation.x = swing * 0.7;
-        arms[0].rotation.z = -0.16;
-        arms[1].rotation.z = 0.16;
+        figure.position.set(agent.x, slot.y, agent.z);
+        if (agent.kind === 'crianca') poseRun(model, t * 8.6 + phase);
+        else poseWalk(model, t * 6.4 + phase);
         return;
       }
       // Cinema: entra pela porta, some durante a sessão e sai depois.
@@ -856,6 +791,7 @@ export function createVisitors(count = AMBIENT_VISITORS) {
             agent.z += (dz / dist) * step;
             figure.rotation.y = Math.atan2(dx, dz);
             figure.position.set(agent.x, slot.y, agent.z);
+            poseWalk(model, t * 6.4 + phase, 0.85);
           }
         } else if (agent.mode === 'inCinema') {
           figure.visible = false;
@@ -878,6 +814,7 @@ export function createVisitors(count = AMBIENT_VISITORS) {
             agent.z += (dz / dist) * step;
             figure.rotation.y = Math.atan2(dx, dz);
             figure.position.set(agent.x, slot.y, agent.z);
+            poseWalk(model, t * 6.4 + phase, 0.85);
           }
         }
         return;
@@ -889,68 +826,184 @@ export function createVisitors(count = AMBIENT_VISITORS) {
         return;
       }
       figure.rotation.y = slot.rotationY;
-      const sway = Math.sin(t * 1.7 + phase) * 0.05;
-      legs[0].rotation.x = sway;
-      legs[1].rotation.x = -sway;
-      arms[0].rotation.z = -0.16;
-      arms[1].rotation.z = 0.16;
       let y = slot.y;
       let x = slot.x;
       let z = slot.z;
       if (slot.kind === 'queue') {
-        arms[0].rotation.x = sway * 0.6 - 0.1;
-        arms[1].rotation.x = -sway * 0.6 - 0.1;
+        poseQueue(model, t + phase);
         x += Math.sin(t * 0.5 + phase) * 0.08;
       } else if (slot.interaction === 'arcade' || slot.interaction === 'vr') {
-        arms[0].rotation.x = -1.05 + Math.sin(t * 9 + phase) * 0.22;
-        arms[1].rotation.x = -1.05 + Math.cos(t * 9 + phase) * 0.22;
+        poseWork(model, t + phase, 'caixa');
+        rig.arms[0].shoulder.rotation.x = -1.05 + Math.sin(t * 9 + phase) * 0.22;
+        rig.arms[1].shoulder.rotation.x = -1.05 + Math.cos(t * 9 + phase) * 0.22;
         y += Math.abs(Math.sin(t * 4.5 + phase)) * 0.05;
       } else if (slot.interaction === 'bowling') {
+        poseIdle(model, t + phase);
         const throwCycle = (t * 0.45 + phase) % 1;
-        arms[1].rotation.x = throwCycle < 0.25
+        rig.arms[1].shoulder.rotation.x = throwCycle < 0.25
           ? -2.4 * (throwCycle / 0.25)
           : -2.4 + 2.9 * Math.min(1, (throwCycle - 0.25) / 0.2);
-        arms[0].rotation.x = sway;
         y += throwCycle > 0.45 && throwCycle < 0.6 ? 0.12 : 0;
       } else if (slot.interaction === 'kids') {
+        poseIdle(model, t + phase);
         y += Math.abs(Math.sin(t * 5.2 + phase)) * 0.22;
         figure.rotation.y = slot.rotationY + Math.sin(t * 1.4 + phase) * 0.9;
-        arms[0].rotation.z = -2.4 + Math.sin(t * 5.2 + phase) * 0.4;
-        arms[1].rotation.z = 2.4 - Math.cos(t * 5.2 + phase) * 0.4;
+        rig.arms[0].shoulder.rotation.z = -2.4 + Math.sin(t * 5.2 + phase) * 0.4;
+        rig.arms[1].shoulder.rotation.z = 2.4 - Math.cos(t * 5.2 + phase) * 0.4;
         x += Math.sin(t * 0.9 + phase) * 0.7;
         z += Math.cos(t * 0.9 + phase) * 0.5;
       } else if (['foodcourt', 'restaurant', 'stage'].includes(slot.interaction)) {
-        legs[0].rotation.x = -1.35;
-        legs[1].rotation.x = -1.35;
-        y = slot.y + 0.52 - 0.74;
-        arms[0].rotation.x = -0.7 + Math.sin(t * 2.2 + phase) * 0.18;
-        arms[1].rotation.x = -0.7 + Math.cos(t * 2.2 + phase) * 0.18;
+        poseSit(model, t + phase);
+        y = slot.y + 0.52 - 0.58 * model.scale.x * figure.scale.x;
       } else if (slot.interaction === 'gym') {
+        poseIdle(model, t + phase);
         const jump = Math.abs(Math.sin(t * 3.4 + phase));
         y += jump * 0.16;
-        arms[0].rotation.z = -0.3 - jump * 2.2;
-        arms[1].rotation.z = 0.3 + jump * 2.2;
-        legs[0].rotation.x = jump * 0.3;
-        legs[1].rotation.x = -jump * 0.3;
+        rig.arms[0].shoulder.rotation.z = -0.3 - jump * 2.2;
+        rig.arms[1].shoulder.rotation.z = 0.3 + jump * 2.2;
+        rig.legs[0].hip.rotation.x = jump * 0.3;
+        rig.legs[1].hip.rotation.x = -jump * 0.3;
       } else {
-        // Galeria/experiências: circulação lenta na convivência, parando
-        // para olhar a obra/instalação.
+        // Galeria/experiências: circulação lenta, parando para olhar.
         const stroll = Math.sin(t * 0.45 + phase);
         x += stroll * 1.5;
         figure.rotation.y = slot.rotationY
           + (Math.cos(t * 0.45 + phase) > 0 ? Math.PI / 2 : -Math.PI / 2)
           * Math.min(1, Math.abs(Math.cos(t * 0.45 + phase)) * 2);
-        const swing = Math.sin(t * 5.4 + phase) * 0.4
-          * Math.abs(Math.cos(t * 0.45 + phase));
-        legs[0].rotation.x = swing;
-        legs[1].rotation.x = -swing;
-        arms[0].rotation.x = -swing * 0.6;
-        arms[1].rotation.x = swing * 0.6;
+        if (Math.abs(Math.cos(t * 0.45 + phase)) > 0.35) {
+          poseWalk(model, t * 5.4 + phase, 0.7);
+        } else {
+          poseTalk(model, t + phase);
+        }
       }
       figure.position.set(x, y, z);
     });
   }
 
+
+  // ── Entregadores do abastecimento (Etapas 20+22) ───────────────────────
+  // Quando há pedido de fornecedor pendente, entregadores de uniforme com
+  // caixa nos braços saem da área de carga (rua/estacionamento), caminham
+  // até a frente da loja do pedido, entregam e voltam. Sem pedido, somem.
+  const deliveryAgents = [];
+  for (let i = 0; i < 4; i++) {
+    const model = createStaffVariant('entregador', 90210 + i * 733);
+    const lod = withFarLod(model);
+    lod.group.visible = false;
+    group.add(lod.group);
+    deliveryAgents.push({
+      figure: lod.group, model, lod, target: null, mode: 'hidden',
+      timer: 0, x: 0, z: 0, y: 0.14, phase: i * 1.7,
+    });
+  }
+  let deliveryOrders = [];
+  function setDeliveryScenario(orders = []) {
+    deliveryOrders = orders.slice(0, deliveryAgents.length);
+    deliveryAgents.forEach((agent, i) => {
+      const order = deliveryOrders[i] ?? null;
+      if (!order) {
+        agent.target = null;
+        agent.mode = 'hidden';
+        agent.figure.visible = false;
+        return;
+      }
+      const same = agent.target && agent.target.storeId === order.storeId;
+      agent.target = order;
+      agent.figure.visible = true;
+      if (!same) {
+        agent.mode = 'toStore';
+        agent.x = -16 + i * 3.2;
+        agent.z = 31.5;
+        agent.y = 0.14;
+        agent.timer = 0;
+      }
+    });
+  }
+  function deliveryState() {
+    return {
+      pending: deliveryOrders.length,
+      active: deliveryAgents.filter((a) => a.mode !== 'hidden').length,
+      modes: deliveryAgents.map((a) => a.mode),
+      targets: deliveryAgents.filter((a) => a.target).map((a) => a.target.storeId),
+    };
+  }
+  let lastDeliveryT = 0;
+  function updateDeliveryAgents(t) {
+    const dt = Math.min(0.1, Math.max(0, t - lastDeliveryT));
+    lastDeliveryT = t;
+    if (dt <= 0) return;
+    for (const agent of deliveryAgents) {
+      if (!agent.target || agent.mode === 'hidden') continue;
+      const order = agent.target;
+      const dirX = Math.sin(order.rotationY ?? 0);
+      const dirZ = Math.cos(order.rotationY ?? 0);
+      const storeFront = {
+        x: order.x + dirX * 6.4, z: order.z + dirZ * 6.4,
+        y: (order.floor ?? 0) * FH + 0.14,
+      };
+      const dock = { x: -16, z: 31.5, y: 0.14 };
+      if (agent.mode === 'delivering' || agent.mode === 'waiting') {
+        agent.timer -= dt;
+        agent.figure.rotation.y = Math.atan2(dirX, dirZ) + Math.PI;
+        poseWork(agent.model, t + agent.phase, 'entregador');
+        if (agent.timer <= 0) {
+          agent.mode = agent.mode === 'delivering' ? 'toDock' : 'toStore';
+        }
+        continue;
+      }
+      const dest = agent.mode === 'toStore' ? storeFront : dock;
+      const dx = dest.x - agent.x;
+      const dz = dest.z - agent.z;
+      const dist = Math.hypot(dx, dz);
+      const step = 3.4 * dt;
+      if (dist <= Math.max(step, 0.1)) {
+        agent.x = dest.x;
+        agent.z = dest.z;
+        agent.y = dest.y;
+        agent.mode = agent.mode === 'toStore' ? 'delivering' : 'waiting';
+        agent.timer = 3.5;
+      } else {
+        agent.x += (dx / dist) * step;
+        agent.z += (dz / dist) * step;
+        agent.y += (dest.y - agent.y) * Math.min(1, dt * 0.8);
+        agent.figure.rotation.y = Math.atan2(dx, dz);
+      }
+      agent.figure.position.set(agent.x, agent.y, agent.z);
+      // Caminhando com a caixa: pernas andam, braços seguram a encomenda.
+      poseWalk(agent.model, t * 6.8 + agent.phase, 0.9);
+      const { arms } = agent.model.userData.rig;
+      arms[0].shoulder.rotation.x = -0.75;
+      arms[1].shoulder.rotation.x = -0.75;
+      arms[0].elbow.rotation.x = -0.85;
+      arms[1].elbow.rotation.x = -0.85;
+    }
+  }
+
+  // LOD distante (Etapa 22): longe/qualidade baixa, personagens viram a
+  // versão fundida de 1 malha; perto, o modelo articulado completo.
+  let farLod = false;
+  function applyFarLod() {
+    for (const pool of [walkers, resters, floorAgents, attractionAgents, deliveryAgents]) {
+      for (const agent of pool) {
+        agent.lod?.setFar(farLod);
+        if (agent.companion) agent.companion.lod.setFar(farLod);
+      }
+    }
+  }
+  function lowpolyState() {
+    const kinds = {};
+    let visible = 0;
+    let families = 0;
+    for (const w of walkers.slice(0, activeCount)) {
+      kinds[w.kind] = (kinds[w.kind] ?? 0) + 1;
+      if (w.figure.visible) visible += 1;
+      if (w.companion) families += 1;
+    }
+    return {
+      farLod, walkerKinds: kinds, visibleWalkers: visible, families,
+      delivery: deliveryState(),
+    };
+  }
 
   setUnlockedSectors([]);
   const pos = new THREE.Vector3();
@@ -961,8 +1014,12 @@ export function createVisitors(count = AMBIENT_VISITORS) {
     setUnlockedSectors,
     setPopularity,
     setCustomerFlow,
-    setPerformanceProfile(fraction = 1) {
+    setPerformanceProfile(fraction = 1, far = false) {
       performanceFraction = Math.min(1, Math.max(0.2, fraction));
+      if (far !== farLod) {
+        farLod = Boolean(far);
+        applyFarLod();
+      }
       refreshActiveCount();
       resters.forEach((rester, i) => {
         if (rester.spot) rester.figure.visible = perfVisible(i, maxResters);
@@ -975,6 +1032,10 @@ export function createVisitors(count = AMBIENT_VISITORS) {
     floorVisitorState,
     setAttractionScenario,
     attractionVisitorState,
+    setDeliveryScenario,
+    deliveryState,
+    lowpolyState,
+    get farLod() { return farLod; },
     /** Posições dos visitantes ativos (verificação automatizada). */
     walkerPositions() {
       return walkers.slice(0, activeCount).map((w) => ({
@@ -986,19 +1047,23 @@ export function createVisitors(count = AMBIENT_VISITORS) {
       updateResters(t);
       updateFloorAgents(t);
       updateAttractionAgents(t);
+      updateDeliveryAgents(t);
       for (let i = 0; i < activeCount; i++) {
         const w = walkers[i];
         const u = (w.offset + t * w.speed) % 1;
         w.curve.getPointAt(u, pos);
         w.curve.getPointAt((u + 0.004) % 1, ahead);
-        const bob = Math.abs(Math.sin(t * 6.4 + w.phase)) * 0.07;
-        w.figure.position.set(pos.x, pos.y + bob, pos.z);
+        w.figure.position.set(pos.x, pos.y, pos.z);
         w.figure.rotation.y = Math.atan2(ahead.x - pos.x, ahead.z - pos.z);
-        const swing = Math.sin(t * 6.4 + w.phase) * 0.55;
-        w.legs[0].rotation.x = swing;
-        w.legs[1].rotation.x = -swing;
-        w.arms[0].rotation.x = -swing * 0.7;
-        w.arms[1].rotation.x = swing * 0.7;
+        if (!w.figure.visible) continue;
+        // Crianças/adolescentes correm; adultos caminham (idosos devagar).
+        if (w.kind === 'crianca' || w.kind === 'adolescente') {
+          poseRun(w.model, t * 8.6 + w.phase);
+        } else {
+          const intensity = w.kind?.startsWith('idos') ? 0.55 : 0.9;
+          poseWalk(w.model, t * 6.4 + w.phase, intensity);
+        }
+        if (w.companion) poseRun(w.companion.model, t * 9.4 + w.phase + 1.2);
       }
     },
   };

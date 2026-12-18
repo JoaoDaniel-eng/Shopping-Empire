@@ -18,15 +18,21 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import * as THREE from 'three';
-import { PALETTE, box, cylinder, roundedBox, sphere } from './materials.js';
 import { mergeStaticGroup } from './mergeStatic.js';
 import { parkingAreaById } from '../data/parkingConfig.js';
+import {
+  createVehicleVariant, createVisitorVariant, poseWalk, rollWheels, withFarLod,
+} from './lowpolyModels.js';
 
+// Tipos que estacionam nas vagas (ônibus circula na rua e para no embarque).
 const VEHICLE_TYPES = [
-  { id: 'popular', label: 'Popular', length: 3.3, width: 1.62, bodyH: 0.78, cabinL: 1.7, cabinH: 0.72, cabinX: -0.22, wheelR: 0.33 },
-  { id: 'seda', label: 'Sedã', length: 3.85, width: 1.72, bodyH: 0.72, cabinL: 1.95, cabinH: 0.66, cabinX: -0.1, wheelR: 0.34 },
-  { id: 'suv', label: 'SUV', length: 3.7, width: 1.82, bodyH: 1.02, cabinL: 2.25, cabinH: 0.82, cabinX: -0.28, wheelR: 0.42 },
-  { id: 'moderno', label: 'Moderno', length: 3.65, width: 1.78, bodyH: 0.66, cabinL: 2.1, cabinH: 0.58, cabinX: -0.18, wheelR: 0.36 },
+  { id: 'popular', label: 'Popular', weight: 30 },
+  { id: 'seda', label: 'Sedã', weight: 24 },
+  { id: 'suv', label: 'SUV', weight: 18 },
+  { id: 'esportivo', label: 'Esportivo', weight: 7 },
+  { id: 'taxi', label: 'Táxi', weight: 8 },
+  { id: 'van', label: 'Van', weight: 7 },
+  { id: 'entrega', label: 'Entrega', weight: 6 },
 ];
 
 const VEHICLE_COLORS = [
@@ -34,83 +40,32 @@ const VEHICLE_COLORS = [
   0x8e6cc8, 0xf2785c, 0x2e7d7b, 0xd8dee2, 0x7a4a2b, 0x2456a6,
 ];
 
-/** Modelo 3D de um veículo (aponta para +x), fundido por material. */
+/**
+ * Modelo 3D low-poly detalhado (Etapa 22): carroceria facetada, vidros,
+ * faróis/lanternas, retrovisores, para-choques e rodas com pneu/calota que
+ * giram com a distância. Aponta para +x; ~5 malhas por veículo.
+ */
 export function createVehicleModel(typeId = 'popular', color = 0xe94f64) {
-  const def = VEHICLE_TYPES.find((t) => t.id === typeId) ?? VEHICLE_TYPES[0];
-  const car = new THREE.Group();
-  const bodyY = def.wheelR + def.bodyH / 2 - 0.08;
-  const body = roundedBox(def.length, def.bodyH, def.width, color, 0.26,
-    { roughness: 0.32 });
-  body.position.y = bodyY;
-  car.add(body);
-  // Capô/focinho levemente inclinado e para-choques.
-  const nose = roundedBox(def.length * 0.24, def.bodyH * 0.62, def.width * 0.94,
-    color, 0.2, { roughness: 0.32 });
-  nose.position.set(def.length * 0.42, bodyY - def.bodyH * 0.14, 0);
-  car.add(nose);
-  const bumperF = box(0.18, 0.3, def.width * 0.92, 0x2f353b);
-  bumperF.position.set(def.length / 2 + 0.02, def.wheelR + 0.12, 0);
-  const bumperR = box(0.18, 0.3, def.width * 0.92, 0x2f353b);
-  bumperR.position.set(-def.length / 2 - 0.02, def.wheelR + 0.12, 0);
-  car.add(bumperF, bumperR);
-  // Cabine de vidro com teto na cor do carro e colunas.
-  const cabinY = bodyY + def.bodyH / 2 + def.cabinH / 2 - 0.1;
-  const cabin = roundedBox(def.cabinL, def.cabinH, def.width * 0.88,
-    PALETTE.glass, 0.24, { roughness: 0.12 });
-  cabin.position.set(def.cabinX, cabinY, 0);
-  const roof = roundedBox(def.cabinL * 0.92, 0.13, def.width * 0.84,
-    color, 0.06, { roughness: 0.32 });
-  roof.position.set(def.cabinX, cabinY + def.cabinH / 2 + 0.02, 0);
-  car.add(cabin, roof);
-  if (def.id === 'suv') {
-    const rack = box(def.cabinL * 0.7, 0.08, def.width * 0.6, 0x2f353b);
-    rack.position.set(def.cabinX, cabinY + def.cabinH / 2 + 0.13, 0);
-    car.add(rack);
-  }
-  if (def.id === 'moderno') {
-    const stripe = box(def.length * 0.92, 0.09, def.width + 0.03, 0x9be7ff,
-      { emissive: 0x53c7e8, emissiveIntensity: 0.55 });
-    stripe.position.y = bodyY + def.bodyH * 0.18;
-    car.add(stripe);
-  }
-  // Rodas com calotas.
-  const wheelX = def.length * 0.34;
-  for (const sx of [-wheelX, wheelX]) {
-    for (const sz of [-def.width / 2, def.width / 2]) {
-      const wheel = cylinder(def.wheelR, def.wheelR, 0.24, 0x2b2b2b, 16);
-      wheel.rotation.x = Math.PI / 2;
-      wheel.position.set(sx, def.wheelR, sz);
-      const hub = cylinder(def.wheelR * 0.45, def.wheelR * 0.45, 0.26,
-        0xd8dee2, 12);
-      hub.rotation.x = Math.PI / 2;
-      hub.position.copy(wheel.position);
-      car.add(wheel, hub);
-    }
-  }
-  // Faróis, lanternas e grade.
-  for (const sz of [-def.width * 0.32, def.width * 0.32]) {
-    const light = sphere(0.13, 0xfff2cf,
-      { emissive: 0xffdf9e, emissiveIntensity: 0.6 });
-    light.position.set(def.length / 2 + 0.06, bodyY + 0.08, sz);
-    const tail = box(0.08, 0.16, 0.3, 0xc0392b,
-      { emissive: 0x922b21, emissiveIntensity: 0.4 });
-    tail.position.set(-def.length / 2 - 0.08, bodyY + 0.1, sz);
-    car.add(light, tail);
-  }
-  const grille = box(0.08, 0.24, def.width * 0.44, 0x2f353b);
-  grille.position.set(def.length / 2 + 0.08, bodyY - 0.12, 0);
-  car.add(grille);
-  car.scale.setScalar(0.88);
-  // Só carroceria/cabine projetam sombra: com dezenas de veículos, o passe
-  // de sombra fica barato sem mudar o visual.
-  const shadowParts = new Set([body, nose, cabin, roof]);
-  car.traverse((child) => {
-    if (child.isMesh && !shadowParts.has(child)) child.castShadow = false;
-  });
-  mergeStaticGroup(car);
-  car.userData.vehicleType = def.id;
+  const car = createVehicleVariant(typeId, color);
+  car.userData.vehicleType = typeId;
   car.userData.vehicleColor = color;
+  // Só a carroceria projeta sombra (rodas fora do passe de sombra).
+  car.traverse((child) => {
+    if (child.isMesh && car.userData.wheels.some((w) => w.children.includes(child.parent) || w === child.parent)) {
+      child.castShadow = false;
+    }
+  });
   return car;
+}
+
+function pickVehicleType(rng) {
+  const total = VEHICLE_TYPES.reduce((sum, t) => sum + t.weight, 0);
+  let roll = rng() * total;
+  for (const type of VEHICLE_TYPES) {
+    roll -= type.weight;
+    if (roll <= 0) return type.id;
+  }
+  return 'popular';
 }
 
 function mulberry(seed) {
@@ -222,6 +177,10 @@ export function createParkingVehicles({ maxVehicles = 88 } = {}) {
       vehicle.model.visible = !(farLod && vehicle.phase === 'parked');
     }
     for (const car of ambient) car.model.visible = !farLod;
+    for (const ped of pedestrians) {
+      ped.lod.setFar(farLod);
+      if (ped.mode !== 'hidden') ped.figure.visible = !farLod;
+    }
   }
 
   // Carros ambientes da rua principal (tráfego de passagem, distinto do
@@ -229,11 +188,75 @@ export function createParkingVehicles({ maxVehicles = 88 } = {}) {
   const ambient = [
     { model: createVehicleModel('seda', 0x3f7fbf), x: -34, z: 34.8, dir: 1, speed: 7.5 },
     { model: createVehicleModel('popular', 0xe94f64), x: 28, z: 36.5, dir: -1, speed: 6.8 },
+    { model: createVehicleModel('taxi'), x: 6, z: 34.8, dir: 1, speed: 8.2 },
+    { model: createVehicleModel('onibus', 0x2e7d7b), x: -52, z: 36.6, dir: -1, speed: 5.6 },
+    { model: createVehicleModel('entrega', 0xf4f1ea), x: 48, z: 34.8, dir: 1, speed: 6.4 },
+    { model: createVehicleModel('esportivo', 0xc0392b), x: -8, z: 36.5, dir: -1, speed: 9.5 },
   ];
   for (const car of ambient) {
     car.model.position.set(car.x, 0.12, car.z);
     car.model.rotation.y = car.dir > 0 ? 0 : Math.PI;
     group.add(car.model);
+  }
+
+
+  // ── Pessoas entrando/saindo dos veículos (Etapa 22) ────────────────────
+  // Ao estacionar, um visitante desce do carro e caminha até a calçada;
+  // antes de sair, outro volta da calçada, entra no carro e some. Pool
+  // pequeno, sem impacto na ocupação/economia.
+  const pedestrians = [];
+  for (let i = 0; i < 6; i++) {
+    let seed = 555111 + i * 977;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed % 10000) / 10000;
+    };
+    const model = createVisitorVariant(rand);
+    const lod = withFarLod(model);
+    lod.group.visible = false;
+    group.add(lod.group);
+    pedestrians.push({
+      figure: lod.group, model, lod, mode: 'hidden', t: 0,
+      from: null, to: null, phase: i * 2.1,
+    });
+  }
+  let pedestrianClock = 0;
+  function spawnPedestrian(vehicle, leaving) {
+    const ped = pedestrians.find((p) => p.mode === 'hidden');
+    if (!ped) return;
+    const heading = vehicle.area.heading;
+    const sideX = Math.cos(heading) * 1.5;
+    const sideZ = -Math.sin(heading) * 1.5;
+    const carSide = {
+      x: vehicle.slot.x + sideX, z: vehicle.slot.z + sideZ,
+    };
+    const sidewalk = {
+      x: vehicle.slot.x + sideX * 2.6,
+      z: vehicle.slot.z + sideZ * 2.6 + (vehicle.slot.z > 20 ? -3.4 : 0),
+    };
+    ped.from = leaving ? sidewalk : carSide;
+    ped.to = leaving ? carSide : sidewalk;
+    ped.mode = leaving ? 'entering' : 'leaving';
+    ped.t = 0;
+    ped.figure.visible = !farLod;
+    ped.figure.position.set(ped.from.x, 0.14, ped.from.z);
+  }
+  function updatePedestrians(step) {
+    pedestrianClock += step;
+    for (const ped of pedestrians) {
+      if (ped.mode === 'hidden') continue;
+      ped.t += step / 2.6;
+      const k = Math.min(1, ped.t);
+      const x = ped.from.x + (ped.to.x - ped.from.x) * k;
+      const z = ped.from.z + (ped.to.z - ped.from.z) * k;
+      ped.figure.position.set(x, 0.14, z);
+      ped.figure.rotation.y = Math.atan2(ped.to.x - ped.from.x, ped.to.z - ped.from.z);
+      poseWalk(ped.model, pedestrianClock * 6.4 + ped.phase, 0.9);
+      if (k >= 1) {
+        ped.mode = 'hidden';
+        ped.figure.visible = false;
+      }
+    }
   }
 
   function freeSlotsByArea() {
@@ -273,7 +296,7 @@ export function createParkingVehicles({ maxVehicles = 88 } = {}) {
     const area = parkingAreaById(slot.areaId);
     if (!area) return null;
     reserved.add(slot.id);
-    const type = VEHICLE_TYPES[Math.floor(rng() * VEHICLE_TYPES.length)].id;
+    const type = pickVehicleType(rng);
     const color = VEHICLE_COLORS[Math.floor(rng() * VEHICLE_COLORS.length)];
     const model = createVehicleModel(type, color);
     const vehicle = {
@@ -299,6 +322,7 @@ export function createParkingVehicles({ maxVehicles = 88 } = {}) {
   }
 
   function startLeaving(vehicle) {
+    spawnPedestrian(vehicle, true);
     vehicle.phase = 'exiting';
     vehicle.curve = new THREE.CatmullRomCurve3(
       routePoints(vehicle.area, vehicle.slot, true), false, 'catmullrom', 0.08,
@@ -347,10 +371,12 @@ export function createParkingVehicles({ maxVehicles = 88 } = {}) {
     step = Math.min(step, 0.5);
     for (const car of ambient) {
       car.x += car.dir * car.speed * step;
-      if (car.x > 60) car.x = -60;
-      if (car.x < -60) car.x = 60;
+      if (car.x > 64) car.x = -64;
+      if (car.x < -64) car.x = 64;
       car.model.position.x = car.x;
+      rollWheels(car.model, car.speed * step);
     }
+    updatePedestrians(step);
     spawnTimer -= step;
     leaveTimer -= step;
     if (vehicles.length < target && spawnTimer <= 0) {
@@ -382,6 +408,7 @@ export function createParkingVehicles({ maxVehicles = 88 } = {}) {
       const eased = p < 0.85 ? p : 0.85 + (1 - (1 - (p - 0.85) / 0.15) ** 2) * 0.15;
       const point = vehicle.curve.getPointAt(eased);
       const tangent = vehicle.curve.getTangentAt(Math.min(0.999, eased));
+      rollWheels(vehicle.model, vehicle.model.position.distanceTo(point));
       vehicle.model.position.copy(point);
       if (tangent.lengthSq() > 0.0001) {
         vehicle.model.rotation.y = Math.atan2(-tangent.z, tangent.x);
@@ -389,6 +416,7 @@ export function createParkingVehicles({ maxVehicles = 88 } = {}) {
       if (p >= 1) {
         if (vehicle.phase === 'entering') {
           vehicle.phase = 'parked';
+          spawnPedestrian(vehicle, false);
           vehicle.parkedFor = 0;
           vehicle.model.position.set(vehicle.slot.x, 0.14, vehicle.slot.z);
           vehicle.model.rotation.y = vehicle.area.heading;
@@ -410,6 +438,12 @@ export function createParkingVehicles({ maxVehicles = 88 } = {}) {
       capacity: slots.length,
       reservedSlots: [...reserved],
       ambientCars: ambient.length,
+      ambientTypes: ambient.map((c) => c.model.userData.vehicleType),
+      pedestrians: pedestrians.filter((p) => p.mode !== 'hidden').length,
+      typeCounts: Object.fromEntries(
+        [...new Set(vehicles.map((v) => v.type))]
+          .map((type) => [type, vehicles.filter((v) => v.type === type).length]),
+      ),
       vehicles: vehicles.map((v) => ({
         id: v.id, type: v.type, color: v.color, phase: v.phase,
         slotId: v.slot.id, areaId: v.slot.areaId,
