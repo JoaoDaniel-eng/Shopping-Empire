@@ -29,6 +29,7 @@ import {
   isAnchorType, lotFitsSize, pendingContract, sizeOf,
 } from './commercial.js';
 import { COMMERCIAL_EFFECTS } from '../data/commercialConfig.js';
+import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 
 /** Instância da loja inicial (já existe numa partida nova). */
 export function initialStores() {
@@ -168,7 +169,7 @@ export function storeStatus(def, state, floor = 0) {
   if (suitable.length === 0) {
     return freeLots(state, floor).length === 0 ? 'sem-lote' : 'sem-espaco';
   }
-  if (state.stats.money < def.cost) return 'sem-saldo';
+  if (spendableMoney(state) < def.cost) return 'sem-saldo';
   return 'disponivel';
 }
 
@@ -284,7 +285,7 @@ export function validatePlacement(state, typeId, lotId) {
     const occupantName = storeDefById(occupant.typeId)?.name ?? 'Outra loja';
     return { ok: false, reason: 'lote-ocupado', message: `${occupantName} já ocupa este lote. Escolha um lote livre.` };
   }
-  if (state.stats.money < def.cost) {
+  if (spendableMoney(state) < def.cost) {
     return { ok: false, reason: 'sem-saldo', message: `Saldo insuficiente para construir ${def.name}.` };
   }
   return { ok: true };
@@ -313,7 +314,7 @@ export function buildStore(state, typeId, lotId, now = Date.now(), options = {})
     return { ok: false, reason: 'contrato-invalido', message: 'Opção de contrato desconhecida.', unlockedNow: [] };
   }
   const contractFee = pending?.fee ?? 0;
-  if (state.stats.money < def.cost + contractFee) {
+  if (spendableMoney(state) < def.cost + contractFee) {
     return {
       ok: false, reason: 'sem-saldo',
       message: `Saldo insuficiente para construir ${def.name} com a instalação do contrato.`,
@@ -354,6 +355,13 @@ export function buildStore(state, typeId, lotId, now = Date.now(), options = {})
   if (isAnchorType(typeId)) {
     ensureCommercialState(state).stats.anchorsBuilt += 1;
   }
+  recordFinanceEvent(state, {
+    category: 'construcao',
+    label: `Construção de ${def.name}${contractFee > 0 ? ' (com instalação do contrato)' : ''}`,
+    amount: -(def.cost + contractFee),
+    now,
+    investment: true,
+  });
   state.stores.push(store);
   const unlockedNow = STORE_CATALOG.filter(
     (d) => lockedBefore.has(d.id) && isUnlocked(d, state) && !builtTypeIds(state).has(d.id),

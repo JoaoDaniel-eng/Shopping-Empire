@@ -17,6 +17,7 @@ import {
   upperLotsOfFloor,
 } from '../data/floorsConfig.js';
 import { conservationFactor } from './operations.js';
+import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round1 = (v) => Math.round(v * 10) / 10;
@@ -220,7 +221,7 @@ export function floorUnlockStatus(state, floor, mallLevel = state?.stats?.mallLe
   if (reputation < def.reputation) {
     missing.push(`reputação ${def.reputation} (atual ${Math.round(reputation)})`);
   }
-  const money = state?.stats?.money ?? 0;
+  const money = spendableMoney(state);
   let status = 'disponivel';
   if (unlocked) status = 'desbloqueado';
   else if (missing.length) status = 'bloqueado';
@@ -251,7 +252,7 @@ export function validateFloorUnlock(state, floor, mallLevel = state?.stats?.mall
       ...info,
     };
   }
-  if ((state.stats?.money ?? 0) < info.def.cost) {
+  if (spendableMoney(state) < info.def.cost) {
     return {
       ok: false, reason: 'sem-saldo',
       message: `Saldo insuficiente para o ${info.label}: faltam R$ ${Math.ceil(info.missingMoney).toLocaleString('pt-BR')}.`,
@@ -271,13 +272,17 @@ export function buyFloor(state, floor, mallLevel = state?.stats?.mallLevel ?? 1)
   if (state.economy) {
     state.economy.totalArchitecture = round2((state.economy.totalArchitecture ?? 0) + def.cost);
   }
+  recordFinanceEvent(state, {
+    category: 'infraestrutura', label: `Abertura do ${floorLabel(floor)}`,
+    amount: -def.cost, investment: true,
+  });
   state.architecture.floorsUnlocked = floor;
   return { ok: true, floor, label: floorLabel(floor), cost: def.cost, xp: def.xp, def };
 }
 
 export function architectureTrackStates(state) {
   const upgrades = state?.architecture?.upgrades ?? {};
-  const money = state?.stats?.money ?? 0;
+  const money = spendableMoney(state);
   return ARCHITECTURE_TRACKS.map((track) => {
     const level = clamp(Math.round(Number(upgrades[track.id])) || 0, 0, track.maxLevel);
     const nextCost = level < track.maxLevel ? track.costs[level] : null;
@@ -304,16 +309,20 @@ export function buyArchitectureUpgrade(state, trackId) {
     return { ok: false, reason: 'maximo', message: `${track.label} já está no nível máximo.` };
   }
   const cost = track.costs[level];
-  if ((state.stats?.money ?? 0) < cost) {
+  if (spendableMoney(state) < cost) {
     return {
       ok: false, reason: 'sem-saldo',
-      message: `Saldo insuficiente para ${track.label}: faltam R$ ${Math.ceil(cost - state.stats.money).toLocaleString('pt-BR')}.`,
+      message: `Saldo insuficiente para ${track.label}: faltam R$ ${Math.ceil(cost - spendableMoney(state)).toLocaleString('pt-BR')}.`,
     };
   }
   state.stats.money = round2(Math.max(0, state.stats.money - cost));
   if (state.economy) {
     state.economy.totalArchitecture = round2((state.economy.totalArchitecture ?? 0) + cost);
   }
+  recordFinanceEvent(state, {
+    category: 'infraestrutura', label: `Arquitetura: ${track.label} nível ${level + 1}`,
+    amount: -cost, investment: true,
+  });
   state.architecture.upgrades[track.id] = level + 1;
   return {
     ok: true, track, level: level + 1, cost,

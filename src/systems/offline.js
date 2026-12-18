@@ -29,6 +29,7 @@
 import { ECONOMY_CONFIG } from '../data/economyConfig.js';
 import { computeEconomy } from './economy.js';
 import { administrationEffects } from './administration.js';
+import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 
 const OFF = ECONOMY_CONFIG.offline;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -294,6 +295,9 @@ export function collectOfflineEarnings(state, now = Date.now()) {
   offline.totalCountedMs += pending.countedMs;
 
   state.stats.money = round2(Math.max(0, state.stats.money + pending.net));
+  recordFinanceEvent(state, {
+    category: 'recompensas', label: 'Ganhos offline coletados', amount: pending.net,
+  });
   const ledger = state.economy;
   if (ledger) {
     ledger.totalSales = round2(ledger.totalSales + pending.sales);
@@ -419,10 +423,10 @@ export function buyOfflineUpgrade(state, track) {
     return { ok: false, reason: 'nivel-maximo', message: 'Essa melhoria já está no nível máximo.' };
   }
   const cost = isCap ? OFF.capUpgradeCosts[level] : OFF.efficiencyUpgradeCosts[level];
-  if (state.stats.money < cost) {
+  if (spendableMoney(state) < cost) {
     return {
       ok: false, reason: 'sem-saldo', cost,
-      message: `Saldo insuficiente: faltam R$ ${Math.ceil(cost - state.stats.money).toLocaleString('pt-BR')} para essa melhoria.`,
+      message: `Saldo insuficiente: faltam R$ ${Math.ceil(cost - spendableMoney(state)).toLocaleString('pt-BR')} para essa melhoria.`,
     };
   }
   state.stats.money = round2(state.stats.money - cost);
@@ -431,6 +435,11 @@ export function buyOfflineUpgrade(state, track) {
       (state.economy.totalOfflineUpgrades ?? 0) + cost,
     );
   }
+  recordFinanceEvent(state, {
+    category: 'melhorias',
+    label: isCap ? 'Melhoria offline: tempo de ausência' : 'Melhoria offline: eficiência',
+    amount: -cost, investment: true,
+  });
   if (isCap) offline.capLevel += 1;
   else offline.efficiencyLevel += 1;
   return {
@@ -458,7 +467,7 @@ export function offlineReport(state, report = null) {
     capHours: offlineCapHours(state),
     capNextHours: capNextCost === null ? null : OFF.capHoursByLevel[capLevel + 1],
     capNextCost,
-    capCanAfford: capNextCost !== null && state.stats.money >= capNextCost,
+    capCanAfford: capNextCost !== null && spendableMoney(state) >= capNextCost,
     efficiencyLevel,
     efficiencyMaxLevel: OFFLINE_EFFICIENCY_MAX_LEVEL,
     efficiency: efficiencyDetail.efficiency,
@@ -467,7 +476,7 @@ export function offlineReport(state, report = null) {
       ? null : OFF.efficiencyBonusPerLevel,
     efficiencyNextCost,
     efficiencyCanAfford: efficiencyNextCost !== null
-      && state.stats.money >= efficiencyNextCost,
+      && spendableMoney(state) >= efficiencyNextCost,
     pending: offline.pending,
     totalCollected: offline.totalCollected,
     collections: offline.collections,

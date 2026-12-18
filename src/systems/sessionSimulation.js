@@ -37,6 +37,8 @@ import { syncOperations } from './operations.js';
 import {
   contractOptionsFor, contractRequiredFor,
 } from './commercial.js';
+import { syncFinance, takeLoan, totalDebt } from './finance.js';
+import { spendableMoney } from './financeCore.js';
 
 const round2 = (v) => Math.round(v * 100) / 100;
 const round1 = (v) => Math.round(v * 10) / 10;
@@ -53,6 +55,7 @@ function snapshot(state, minute, report = computeEconomy(state)) {
     expansions: state.expansionsUnlocked.length,
     floors: state.architecture?.floorsUnlocked ?? 0,
     attractions: state.stores.filter((s) => isAttractionType(s.typeId)).length,
+    debt: round2(totalDebt(state)),
   };
 }
 
@@ -99,7 +102,7 @@ function nextStructuralGoal(state) {
 /** Candidatos de construção com ganho marginal honesto do shopping. */
 function buildCandidates(state) {
   const candidates = [];
-  const money = state.stats.money;
+  const money = spendableMoney(state);
   const beforeNet = computeEconomy(state).totals.netPerMin;
   for (const floor of [0, 1, 2, 3]) {
     const lots = freeLots(state, floor);
@@ -145,7 +148,7 @@ function buildCandidates(state) {
 /** Contratar/melhorar: só avaliado quando não há construção prioritária. */
 function improvementCandidates(state) {
   const candidates = [];
-  const money = state.stats.money;
+  const money = spendableMoney(state);
   const report = computeEconomy(state);
   const topStores = [...state.stores]
     .sort((a, b) => (report.stores.find((r) => r.storeId === b.id)?.netPerMin ?? 0)
@@ -251,6 +254,9 @@ export function simulateSession({
   decisionEveryMinutes = 5,
   startAt = Date.UTC(2026, 11, 18, 12, 0, 0),
   stopAtFloor = true,
+  // Etapa 19: 'medio'/'grande'/'pequeno' contrata um empréstimo no início
+  // para medir aceleração × custo (parcelas debitadas no tick financeiro).
+  loanTier = null,
 } = {}) {
   const state = createInitialState(startAt);
   const milestones = {};
@@ -265,10 +271,31 @@ export function simulateSession({
     milestones[id] = snapshot(state, minute);
   };
   mark('inicio', 0);
+  let loanInfo = null;
+  if (loanTier) {
+    const result = takeLoan(state, loanTier, startAt);
+    if (result.ok) {
+      loanInfo = {
+        tierId: loanTier,
+        principal: result.loan.principal,
+        totalDue: result.loan.totalDue,
+        interestAmount: result.loan.interestAmount,
+        installments: result.loan.installments,
+        installmentAmount: result.loan.installmentAmount,
+      };
+      decisions.push({
+        minute: 0, kind: 'loan',
+        label: `Empréstimo ${loanTier} de R$ ${result.loan.principal}`,
+        cost: -result.loan.principal,
+        moneyAfter: round2(state.stats.money),
+      });
+    }
+  }
 
   for (let minute = 1; minute <= maxMinutes; minute += 1) {
     const now = startAt + minute * 60000;
     accrueEconomy(state, now);
+    syncFinance(state, now); // parcelas vencidas debitam (Etapa 19)
     if (minute % 5 === 0) {
       syncReputation(state, computeEconomy(state), now);
       syncMallProgression(state);
@@ -295,8 +322,8 @@ export function simulateSession({
     const goal = nextStructuralGoal(state);
     const freeGround = freeLots(state, 0).length;
     let acted = false;
-    if (goal?.eligible && state.stats.money >= goal.cost
-      && (freeGround === 0 || state.stats.money >= goal.cost * 1.8
+    if (goal?.eligible && spendableMoney(state) >= goal.cost
+      && (freeGround === 0 || spendableMoney(state) >= goal.cost * 1.8
         || (goal.kind === 'floor' && freeGround <= 2))) {
       const result = goal.kind === 'expansion'
         ? buyExpansion(state, goal.id, effectiveMallLevel(state))
@@ -316,7 +343,7 @@ export function simulateSession({
       const builds = buildCandidates(state);
       // Guardando para a próxima estrutura elegível, só decisão que se
       // paga rápido e não come a reserva inteira.
-      const savingForGoal = goal?.eligible && state.stats.money < goal.cost
+      const savingForGoal = goal?.eligible && spendableMoney(state) < goal.cost
         && freeGround === 0;
       // Jogador guiado pelas missões: variedade e lotes ocupados vêm antes
       // de turbinar uma loja só. Depois da praça/setores iniciais, vale o
@@ -329,7 +356,7 @@ export function simulateSession({
         if (candidate.paybackMinutes > 360) return false;
         if (savingForGoal) {
           return candidate.paybackMinutes <= 75
-            && candidate.cost <= Math.max(1500, (goal.cost - state.stats.money) * 0.35);
+            && candidate.cost <= Math.max(1500, (goal.cost - spendableMoney(state)) * 0.35);
         }
         return true;
       });
@@ -375,6 +402,14 @@ export function simulateSession({
     longestWait,
     maxIdleMoney,
     final: snapshot(state, Math.min(maxMinutes, finalMinute)),
+    loan: loanInfo ? {
+      ...loanInfo,
+      settled: (state.finance?.stats?.loansSettled ?? 0) > 0,
+      installmentsPaid: state.finance?.stats?.installmentsPaid ?? 0,
+      installmentsLate: state.finance?.stats?.installmentsLate ?? 0,
+      debtRemaining: round2(totalDebt(state)),
+      totalInterestPaid: state.finance?.stats?.totalInterestPaid ?? 0,
+    } : null,
     state,
   };
 }

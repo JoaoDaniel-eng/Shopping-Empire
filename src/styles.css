@@ -1744,3 +1744,172 @@ body { background: #a8dcf0; color: var(--ink); }
   .build-head .build-entertainment { padding: 8px 10px; font-size: 12.5px; }
 }
 .panel-head > div { flex: 1 1 auto; min-width: 0; }
+
+/* ── Central financeira avançada (Etapa 19) ─────────────────────────────── */
+.panel-finance { width: min(640px, calc(100vw - 20px)); }
+.fin-tabs {
+  display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 10px;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.fin-tabs::-webkit-scrollbar { display: none; }
+.fin-tabs button {
+  flex: none; min-height: 40px; padding: 8px 13px; border-radius: 999px;
+  border: 2px solid #ecdcc0; background: #fff8ec; color: var(--ink);
+  font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer;
+}
+.fin-tabs button.is-active {
+  background: var(--teal, #1f8a8a); border-color: var(--teal, #1f8a8a); color: #fff;
+}
+.fin-periods { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+.fin-periods button {
+  min-height: 38px; padding: 7px 12px; border-radius: 999px;
+  border: 2px solid #ecdcc0; background: #fff; color: var(--ink);
+  font: inherit; font-size: 13px; font-weight: 800; cursor: pointer;
+}
+.fin-periods button.is-active { background: #fff3d6; border-color: var(--gold, #d9a441); }
+.fin-health {
+  margin: 12px 0; padding: 13px 14px; border-radius: 16px;
+  border: 2px solid #bfe3b2; background: #f2faec;
+}
+.fin-health.is-stable { border-color: #bcd9ea; background: #eff7fc; }
+.fin-health.is-attention { border-color: #f0d29a; background: #fff8e8; }
+.fin-health.is-critical { border-color: #f0b3a3; background: #fdf0ec; }
+.fin-health-head { display: flex; gap: 12px; align-items: center; }
+.fin-health-score {
+  flex: none; width: 54px; height: 54px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 21px; font-weight: 900;
+  background: #fff; border: 3px solid currentColor; color: #256b2a;
+}
+.fin-health.is-stable .fin-health-score { color: #1f6f8a; }
+.fin-health.is-attention .fin-health-score { color: #9a6a14; }
+.fin-health.is-critical .fin-health-score { color: #b23a20; }
+.fin-health-head strong { font-size: 16.5px; display: block; }
+.fin-health-head small { color: var(--ink-soft); font-weight: 650; }
+.fin-health-bar, .fin-progress {
+  height: 9px; border-radius: 999px; background: #eadfc8;
+  overflow: hidden; margin: 10px 0;
+}
+.fin-health-bar i, .fin-progress i {
+  display: block; height: 100%; border-radius: 999px; background: #4c9a4c;
+}
+.fin-health.is-stable .fin-health-bar i { background: #2b8aab; }
+.fin-health.is-attention .fin-health-bar i { background: #d9a441; }
+.fin-health.is-critical .fin-health-bar i { background: #d95f43; }
+.fin-factors { display: grid; gap: 7px; }
+.fin-factor {
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 10px;
+  font-size: 13.5px; font-weight: 800; align-items: center;
+}
+.fin-factor small { display: block; color: var(--ink-soft); font-weight: 600; font-size: 12px; }
+.fin-factor i {
+  grid-column: 1 / -1; height: 5px; border-radius: 999px;
+  background: #eadfc8; overflow: hidden; display: block;
+}
+.fin-factor i b { display: block; height: 100%; background: var(--teal, #1f8a8a); }
+.fin-recommendation {
+  display: flex; gap: 9px; align-items: center; width: 100%; text-align: left;
+  margin-top: 10px; padding: 10px 12px; border-radius: 13px; cursor: pointer;
+  border: 2px solid #ecdcc0; background: #fff; color: var(--ink);
+  font: inherit; font-size: 13.5px; font-weight: 750; min-height: 44px;
+}
+.fin-recommendation svg { width: 19px; height: 19px; flex: none; color: #9a6a14; }
+.fin-recommendation span:first-of-type { flex: 1; }
+.fin-card-list { display: grid; gap: 10px; }
+.fin-card {
+  background: #fff; border: 2px solid #ecdcc0; border-radius: 16px;
+  padding: 12px 13px; display: grid; gap: 7px;
+}
+.fin-card.is-blocked { opacity: 0.82; background: #fdf6ea; }
+.fin-card.is-overdue { border-color: #f0b3a3; background: #fdf0ec; }
+.fin-card-head {
+  display: flex; justify-content: space-between; gap: 10px; align-items: baseline;
+}
+.fin-card-head strong { font-size: 16px; }
+.fin-card-head span { font-size: 16px; font-weight: 900; color: #256b2a; white-space: nowrap; }
+.fin-card > small, .fin-blocked { color: var(--ink-soft); font-weight: 650; line-height: 1.35; }
+.fin-blocked { color: #9a6a14; }
+.fin-btn {
+  min-height: 44px; padding: 9px 14px; border-radius: 13px; cursor: pointer;
+  border: 2px solid #ecdcc0; background: #fff8ec; color: var(--ink);
+  font: inherit; font-size: 14px; font-weight: 850;
+}
+.fin-btn.is-primary { background: #4c9a4c; border-color: #4c9a4c; color: #fff; }
+.fin-btn.is-ghost { background: transparent; }
+.fin-actions, .fin-confirm, .fin-suggested {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+}
+.fin-confirm span { flex: 1 1 100%; font-weight: 800; font-size: 14px; }
+.fin-expense-list, .fin-history-list, .fin-profit-list {
+  background: #fff; border: 1.5px solid #f0dcba; border-radius: 14px;
+  padding: 4px 12px; display: grid;
+}
+.fin-expense-row, .fin-history-row, .fin-profit-row {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 10px;
+  align-items: center; padding: 8px 0; font-size: 13.5px; font-weight: 750;
+  border-bottom: 1px dashed #f0dcba;
+}
+.fin-expense-row:last-child, .fin-history-row:last-child, .fin-profit-row:last-child {
+  border-bottom: 0;
+}
+.fin-expense-row small, .fin-history-row small, .fin-profit-row small {
+  display: block; color: var(--ink-soft); font-size: 11.5px; font-weight: 600;
+}
+.fin-expense-row em, .fin-profit-row em {
+  font-style: normal; color: var(--ink-soft); font-size: 12px; font-weight: 700;
+  text-align: right; min-width: 44px;
+}
+.fin-history-row { grid-template-columns: 1fr auto; }
+.is-net { color: #256b2a; }
+.is-expense { color: #b23a20; }
+.fin-chart {
+  display: flex; align-items: flex-end; gap: 3px; height: 130px;
+  background: #fff; border: 1.5px solid #f0dcba; border-radius: 14px;
+  padding: 12px 10px 8px;
+}
+.fin-chart-col {
+  flex: 1; height: 100%; display: flex; align-items: flex-end;
+  justify-content: center; gap: 2px; min-width: 0;
+}
+.fin-chart-col i { width: 42%; max-width: 12px; border-radius: 4px 4px 0 0; display: block; }
+.fin-chart-col i.is-revenue, .fin-chart-legend i.is-revenue { background: #4c9a4c; }
+.fin-chart-col i.is-expense, .fin-chart-legend i.is-expense { background: #d95f43; }
+.fin-chart-legend {
+  display: flex; gap: 16px; justify-content: center; margin-top: 6px;
+  font-size: 12.5px; font-weight: 750; color: var(--ink-soft);
+}
+.fin-chart-legend i {
+  display: inline-block; width: 11px; height: 11px; border-radius: 3px;
+  margin-right: 5px; vertical-align: -1px;
+}
+.fin-history-tools { display: grid; gap: 4px; }
+.fin-history-tools label, .fin-reserve-form label {
+  display: grid; gap: 4px; font-size: 13px; font-weight: 800;
+}
+.fin-history-tools select, .fin-reserve-form input, .fin-reserve-actions input {
+  min-height: 44px; padding: 8px 11px; border-radius: 12px;
+  border: 2px solid #ecdcc0; background: #fff; color: var(--ink);
+  font: inherit; font-size: 15px; font-weight: 700; width: 100%;
+  box-sizing: border-box;
+}
+.fin-reserve-form {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  background: #fff; border: 2px solid #ecdcc0; border-radius: 16px; padding: 13px;
+}
+.fin-reserve-form .fin-btn { grid-column: 1 / -1; }
+.fin-suggested { margin-top: 10px; }
+.fin-reserve-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+.fin-reserve-actions input { flex: 1 1 110px; width: auto; }
+.fin-reserve-actions .fin-btn { padding: 9px 11px; font-size: 13px; }
+@media (max-width: 640px) {
+  /* Largura total sem ficar sob o seletor de andares (z-index 5). */
+  .panel-finance { left: 7px; right: 7px; width: auto; z-index: 6; }
+  .fin-tabs button { min-height: 42px; font-size: 13px; padding: 8px 11px; }
+  .fin-reserve-form { grid-template-columns: 1fr; }
+  .fin-card-head span { font-size: 14.5px; }
+  .fin-expense-row, .fin-profit-row { grid-template-columns: 1fr auto; }
+  .fin-expense-row em, .fin-profit-row em { grid-column: 2; }
+  .fin-chart { height: 110px; }
+}
+@media (min-width: 641px) {
+  .fin-tabs { flex-wrap: wrap; overflow-x: visible; }
+}

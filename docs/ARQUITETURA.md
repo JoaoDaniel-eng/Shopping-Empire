@@ -1101,3 +1101,61 @@ escala de porte em grupo interno não regrediram o LOD.
   `/health`, `DATABASE_URL` só em env do Render e `.env` local ignorado.
 - Testes: `tests/cloudSave.test.js` (fluxo registrar/enviar/baixar/apagar,
   validação, comparação) — suíte 252/252.
+
+### Etapa 19 — Finanças avançadas, empréstimos, investimentos e reservas
+
+- **Núcleo** (`src/data/financeConfig.js` + `src/systems/financeCore.js`,
+  sem depender da economia para não criar ciclo): estado `state.finance`
+  com histórico de eventos discretos (teto 400, arquivamento em totais por
+  categoria), baldes de operação contínua por minuto de jogo (teto 720 →
+  baldes por hora, teto 336 → totais arquivados), empréstimos, reservas,
+  investimentos registrados e estatísticas. `spendableMoney(state)` =
+  saldo − reservado é a regra de TODOS os pontos de gasto do jogador
+  (construção, equipe, melhorias, expansão, decoração, estacionamento,
+  andares/arquitetura, eventos, departamentos, marketing, qualidade,
+  contratos, offline) e das automações configuráveis; obrigações
+  automáticas (despesas contínuas do `accrueEconomy` e parcelas) pagam do
+  saldo total e, se entrarem na reserva, ela encolhe proporcionalmente
+  com registro em `reserveDrawnByObligations` — saldo nunca negativo,
+  reserva nunca maior que o saldo. Cada sistema registra sua
+  movimentação discreta via `recordFinanceEvent` (investimentos também
+  entram na lista própria); a operação contínua entra nos baldes dentro
+  do próprio `accrueEconomy`, com os mesmos valores creditados uma vez.
+- **Sistema** (`src/systems/finance.js`): limite de crédito =
+  min(lucro/min×180, bruto/min×120) × fator(nível/reputação) × fator de
+  saúde; ofertas pequeno/médio/grande (25%/55%/90% do limite, custo total
+  limitado ao limite) com juros totais base 6%/10%/15% ajustados por
+  saúde e histórico (desconto por parcelas em dia, penalidade por
+  atraso); parcela a cada 15 min de jogo debitada por `syncFinance` no
+  tick (e após coletar offline), antecipação empurra o vencimento,
+  quitação idempotente, atraso com multa 2% + mora 0,5%/10 min com teto
+  de 10% da parcela e resfriamento de 30 min para novo crédito — sem
+  falência. Saúde 0–100 (margem, comprometimento, caixa, reserva,
+  dívida) com fatores/recomendações; relatórios por período dos baldes +
+  arquivo, comparação e rentabilidade por loja/setor do `computeEconomy`;
+  oportunidades de investimento calculadas dos sistemas reais
+  (projeções existentes) com rota para a tela certa.
+- **Interface** (`src/ui/financePanel.js` + HUD): central com 8 abas
+  (Visão geral/Receitas/Despesas/Relatórios/Histórico/Empréstimos/
+  Investimentos/Reservas), delegação única de cliques, confirmação
+  inline para contratar/quitar, gráfico receita × despesas em barras
+  CSS, filtros de histórico; re-render em cadência lenta e nunca com
+  dedo/cursor em botão, campo em edição ou confirmação pendente.
+- **Save v19**: `state.finance` + `totalLoanReceived/Payments/Interest`
+  no livro-caixa. Migração sem dívida/reserva e histórico começando na
+  migração; saneamento dedupe ids, deriva saldo devedor de
+  total−pago, limita reserva ao saldo e tetos de histórico.
+- **Missões/guia/simulação**: 6 conquistas de finanças (87 no total),
+  diárias de reserva/parcela elegíveis, guia aponta parcela
+  atrasada/vencendo; `simulateSession({ loanTier })` contrata no início
+  e debita parcelas no tick — 90 min: sem empréstimo 2ª loja aos 11 min,
+  com o grande aos 6 min (3ª aos 11), sem atrasos, juros de R$ 1.044 no
+  custo total. Script: `node scripts/simulate-session.mjs --loan=grande`.
+- **Verificação**: `tests/finance.test.js` (histórico/filtros/
+  arquivamento, empréstimo contratar/parcela/antecipar/quitar sem
+  duplicar, atraso sem falência, limite por desempenho, reserva não
+  gastável, saúde/recomendações, migração/saneamento, simulação com/sem
+  empréstimo) e `scripts/verify-etapa19.mjs` (headless arquivo único +
+  servidor local: abas, empréstimo e reserva pela interface durante
+  ticks, filtro de histórico, gráfico, persistência, mobile, zero erros
+  de console; capturas `screenshots/etapa19-*.png`).

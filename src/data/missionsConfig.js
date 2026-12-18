@@ -68,6 +68,14 @@ export const METRIC_FORMAT = {
   contractsSigned: 'count',
   contractsRenewed: 'count',
   commercialDevelopment: 'count',
+  // Etapa 19: finanças avançadas.
+  reservesCreated: 'count',
+  reserveGoalsReached: 'count',
+  reserveDeposits: 'money',
+  loansSettled: 'count',
+  installmentsPaid: 'count',
+  investmentsMade: 'count',
+  financeHealthScore: 'count',
 };
 
 // ── Missões principais (sequência guiada, 20) ────────────────────────────────
@@ -208,6 +216,7 @@ export const ACHIEVEMENT_CATEGORIES = [
   { id: 'marketing', label: 'Marketing e campanhas', icon: 'megaphone' },
   { id: 'qualidade', label: 'Segurança, limpeza e manutenção', icon: 'shield' },
   { id: 'comercial', label: 'Marcas, contratos e âncoras', icon: 'store' },
+  { id: 'financas', label: 'Finanças e crédito', icon: 'money' },
 ];
 
 export const ACHIEVEMENTS = [
@@ -632,6 +641,37 @@ export const ACHIEVEMENTS = [
     title: 'Setor comercial forte', description: 'Alcance desenvolvimento 60/100 num setor comercial por categoria.',
     metric: 'commercialDevelopment', target: 60, reward: { money: 20000, xp: 220 },
   },
+  // Finanças avançadas (Etapa 19)
+  {
+    id: 'primeira-reserva', category: 'financas', icon: 'money',
+    title: 'Dinheiro guardado', description: 'Crie sua primeira reserva com objetivo na central financeira.',
+    metric: 'reservesCreated', target: 1, reward: { money: 1000, xp: 20 },
+  },
+  {
+    id: 'meta-de-reserva', category: 'financas', icon: 'target',
+    title: 'Meta alcançada', description: 'Complete o objetivo de uma reserva.',
+    metric: 'reserveGoalsReached', target: 1, reward: { money: 3000, xp: 50 },
+  },
+  {
+    id: 'credito-responsavel', category: 'financas', icon: 'check',
+    title: 'Crédito responsável', description: 'Pague 4 parcelas de empréstimo em dia ou antecipadas.',
+    metric: 'installmentsPaid', target: 4, reward: { money: 2500, xp: 40 },
+  },
+  {
+    id: 'divida-quitada', category: 'financas', icon: 'trophy',
+    title: 'Dívida quitada', description: 'Quite um empréstimo por completo.',
+    metric: 'loansSettled', target: 1, reward: { money: 5000, xp: 80 },
+  },
+  {
+    id: 'investidor-do-shopping', category: 'financas', icon: 'bolt',
+    title: 'Investidor do shopping', description: 'Faça 10 investimentos registrados (obras, melhorias, infraestrutura…).',
+    metric: 'investmentsMade', target: 10, reward: { money: 6000, xp: 90 },
+  },
+  {
+    id: 'saude-financeira-excelente', category: 'financas', icon: 'crown',
+    title: 'Saúde financeira excelente', description: 'Alcance saúde financeira 95/100 na central financeira (margem, caixa, reserva e sem dívida pesada).',
+    metric: 'financeHealthScore', target: 95, reward: { money: 10000, xp: 140 },
+  },
 ];
 
 export const achievementById = (id) => ACHIEVEMENTS.find((a) => a.id === id) ?? null;
@@ -706,6 +746,13 @@ export const DAILY_TEMPLATES = [
     title: 'Reforço no departamento', metric: 'departmentHires', target: 1,
     requires: 'departmentVacancy',
     describe: () => 'Contrate 1 pessoa para um departamento hoje.',
+  },
+  {
+    id: 'reserva-facil', difficulty: 'facil', icon: 'money',
+    title: 'Guardando para o futuro', metric: 'reserveDeposits',
+    scale: { kind: 'grossPerMin', minutes: 10, min: 500 },
+    requires: 'reservePossible',
+    describe: (t) => `Guarde ${t} numa reserva hoje.`,
   },
   {
     id: 'satisfacao-facil', difficulty: 'facil', icon: 'reputation',
@@ -796,6 +843,12 @@ export const DAILY_TEMPLATES = [
     title: 'Contrato do dia', metric: 'contractsSigned', target: 1,
     requires: 'contractOpportunity',
     describe: () => 'Assine ou renove 1 contrato comercial hoje.',
+  },
+  {
+    id: 'parcela-media', difficulty: 'media', icon: 'money',
+    title: 'Parcela em dia', metric: 'installmentsPaid', target: 1,
+    requires: 'activeLoan',
+    describe: () => 'Pague ou antecipe 1 parcela de empréstimo hoje.',
   },
   {
     id: 'reputacao-media', difficulty: 'media', icon: 'reputation',

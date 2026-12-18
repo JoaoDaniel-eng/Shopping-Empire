@@ -47,6 +47,8 @@ import {
   anchorCount, brandTierOf, commercialSectorsReport, contractEffects,
   contractRequiredFor,
 } from './commercial.js';
+import { recordFinanceEvent, reservedTotal, spendableMoney } from './financeCore.js';
+import { financialHealth } from './finance.js';
 
 const round2 = (v) => Math.round(v * 100) / 100;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -274,6 +276,16 @@ export function metricValue(state, metric, report = null) {
     case 'commercialDevelopment':
       return commercialSectorsReport(state, report)
         .reduce((max, sector) => Math.max(max, sector.development), 0);
+    // Etapa 19: finanças derivadas das estatísticas financeiras reais.
+    case 'reservesCreated': return state.finance?.stats?.reservesCreated ?? 0;
+    case 'reserveGoalsReached': return state.finance?.stats?.reserveGoalsReached ?? 0;
+    case 'reserveDeposits': return round2(state.finance?.stats?.reserveDeposits ?? 0);
+    case 'loansSettled': return state.finance?.stats?.loansSettled ?? 0;
+    case 'installmentsPaid': return state.finance?.stats?.installmentsPaid ?? 0;
+    case 'investmentsMade': return state.finance?.stats?.investmentsMade ?? 0;
+    case 'reserveTotal': return reservedTotal(state);
+    case 'financeHealthScore':
+      return report ? financialHealth(state, report).score : 0;
     default: return stats[metric] ?? 0;
   }
 }
@@ -532,6 +544,10 @@ export function dailyEligibility(state, report = null) {
     // contrato vigente (assinar/renovar é realmente possível hoje).
     contractOpportunity: stores.some((instance) => contractRequiredFor(instance.typeId)
       && !contractEffects(instance).active),
+    // Etapa 19: diária de reserva com saldo livre; de parcela só com
+    // empréstimo ativo (nunca pedir o impossível).
+    reservePossible: spendableMoney(state) >= 500,
+    activeLoan: (state.finance?.loans?.length ?? 0) > 0,
     reputationRoom: reputationScoreOf(state) < 90
       && (state.reputation?.target ?? 0) > reputationScoreOf(state) + 2,
   };
@@ -576,6 +592,7 @@ const BASELINE_METRICS = [
   'architectureUpgrades', 'floorsBuilt', 'upperStoresBuilt', 'attractionVisitors',
   'departmentHires', 'departmentUpgrades', 'problemsResolved',
   'campaignsStarted', 'qualityResolved', 'contractsSigned',
+  'reserveDeposits', 'installmentsPaid',
 ];
 
 /** Gera as 3 missões concretas do dia (determinístico pela data local). */
@@ -734,6 +751,9 @@ function grantReward(state, reward) {
   if (money > 0) {
     state.stats.money = round2(state.stats.money + money);
     state.economy.totalRewards = round2((state.economy.totalRewards ?? 0) + money);
+    recordFinanceEvent(state, {
+      category: 'recompensas', label: 'Recompensa de missão/conquista', amount: money,
+    });
   }
   if (xp > 0) {
     state.missions.bonusXp = clamp(state.missions.bonusXp + xp, 0, 1e6);

@@ -35,6 +35,7 @@ import {
   SECURITY_INFRA, maintenanceStructureById, occurrenceTypeById,
   securityInfraById,
 } from '../data/operationsConfig.js';
+import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 
 const CFG = OPERATIONS_CONFIG;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -113,7 +114,7 @@ export function ensureOperations(state, now = Date.now()) {
   return ops;
 }
 
-function charge(state, cost) {
+function charge(state, cost, label = 'Qualidade operacional', category = 'operacional') {
   state.stats.money = round2(Math.max(0, finite(state.stats.money) - cost));
   if (state.economy) {
     state.economy.totalOperationalQualityCosts = round2(
@@ -125,6 +126,10 @@ function charge(state, cost) {
       finite(state.operations.stats.qualitySpent) + cost,
     );
   }
+  recordFinanceEvent(state, {
+    category, label, amount: -cost,
+    investment: category === 'infraestrutura',
+  });
 }
 
 const fail = (reason, message, extra = {}) => ({ ok: false, reason, message, ...extra });
@@ -641,7 +646,7 @@ export function operationsReport(state, options = {}) {
         ...item,
         level,
         nextCost: level >= 3 ? null : item.costs[level],
-        canAfford: level < 3 && finite(state.stats?.money) >= item.costs[level],
+        canAfford: level < 3 && spendableMoney(state) >= item.costs[level],
       };
     }),
     infraBonus: round1(infraBonus),
@@ -662,7 +667,7 @@ export function operationsReport(state, options = {}) {
       limpezaManutencao: admin.byId['limpeza-manutencao'],
     },
     stats: { ...ops.stats },
-    money: finite(state.stats?.money),
+    money: spendableMoney(state),
   };
 }
 
@@ -1076,10 +1081,10 @@ export function buySecurityInfra(state, infraId, now = Date.now()) {
   const level = int(state.operations.securityInfra[infraId], 0, 3, 0);
   if (level >= 3) return fail('nivel-maximo', `${def.name} já está no nível máximo.`);
   const cost = def.costs[level];
-  if (finite(state.stats.money) < cost) {
+  if (spendableMoney(state) < cost) {
     return fail('sem-saldo', `Saldo insuficiente para ${def.name}.`, { cost });
   }
-  charge(state, cost);
+  charge(state, cost, `Segurança: ${def.name} nível ${level + 1}`, 'infraestrutura');
   state.operations.securityInfra[infraId] = level + 1;
   state.operations.stats.infraBought += 1;
   return {
@@ -1094,10 +1099,10 @@ export function resolveOccurrence(state, occurrenceId, now = Date.now(), options
   if (index < 0) return fail('inexistente', 'Ocorrência não encontrada (talvez já resolvida).');
   const occurrence = state.operations.occurrences[index];
   const cost = Math.round(occurrence.resolveCost * finite(options.costFactor, 1) / 10) * 10;
-  if (finite(state.stats.money) < cost) {
+  if (spendableMoney(state) < cost) {
     return fail('sem-saldo', 'Saldo insuficiente para resolver a ocorrência agora.', { cost });
   }
-  charge(state, cost);
+  charge(state, cost, 'Resolução de ocorrência operacional');
   state.operations.occurrences.splice(index, 1);
   if (options.automatic) state.operations.stats.occurrencesAutoResolved += 1;
   else state.operations.stats.occurrencesResolved += 1;
@@ -1127,10 +1132,10 @@ export function performMaintenance(state, structureId, now = Date.now(), options
   const conservation = finite(state.operations.structures[structureId], 85);
   const baseCost = maintenanceCostFor(state, structure, conservation);
   const cost = Math.round(baseCost * finite(options.costFactor, 1) / 10) * 10;
-  if (finite(state.stats.money) < cost) {
+  if (spendableMoney(state) < cost) {
     return fail('sem-saldo', `Saldo insuficiente para manter ${structure.name}.`, { cost });
   }
-  charge(state, cost);
+  charge(state, cost, `Manutenção de ${structure.name}`, 'manutencao');
   state.operations.structures[structureId] = CFG.conservation.restoredTo;
   if (options.automatic) state.operations.stats.preventiveMaintenances += 1;
   else state.operations.stats.maintenancesDone += 1;

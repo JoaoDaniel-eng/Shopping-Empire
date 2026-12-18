@@ -20,6 +20,7 @@ import {
   entertainmentEventById, entertainmentGroupLabel, isAttractionType,
 } from '../data/entertainmentConfig.js';
 import { effectiveMallLevel } from './progression.js';
+import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -281,7 +282,7 @@ export function startEntertainmentEvent(state, eventId, metrics, now = Date.now(
       message: `${def.name} exige ${gaps.join(', ')}.`,
     };
   }
-  if (state.stats.money < def.cost) {
+  if (spendableMoney(state) < def.cost) {
     return {
       ok: false, reason: 'sem-saldo',
       message: `Saldo insuficiente para ${def.name} (custa R$ ${def.cost.toLocaleString('pt-BR')}).`,
@@ -291,6 +292,10 @@ export function startEntertainmentEvent(state, eventId, metrics, now = Date.now(
   if (state.economy) {
     state.economy.totalEventCosts = round2((state.economy.totalEventCosts ?? 0) + def.cost);
   }
+  recordFinanceEvent(state, {
+    category: 'atracoes', label: `Evento especial: ${def.name}`,
+    amount: -def.cost, now, investment: true,
+  });
   ent.activeEvent = {
     id: def.id,
     startedAt: now,
@@ -361,6 +366,10 @@ export function syncEntertainmentEvent(state, metrics, now = Date.now()) {
       ent.stats.eventsCompleted += 1;
       ent.stats.eventRewards = round2(ent.stats.eventRewards + def.reward.money);
       state.stats.money = round2(state.stats.money + def.reward.money);
+      recordFinanceEvent(state, {
+        category: 'recompensas', label: `Recompensa do evento ${def.name}`,
+        amount: def.reward.money, now,
+      });
       if (state.economy) {
         state.economy.totalRewards = round2(
           (state.economy.totalRewards ?? 0) + def.reward.money,
@@ -427,7 +436,7 @@ export function eventCatalogReport(state, metrics, now = Date.now()) {
               ? 'resfriamento'
               : gaps.length
                 ? 'bloqueado'
-                : state.stats.money < def.cost
+                : spendableMoney(state) < def.cost
                   ? 'sem-saldo'
                   : 'disponivel',
       };

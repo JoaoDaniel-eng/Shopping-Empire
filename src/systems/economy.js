@@ -59,6 +59,9 @@ import {
   contractEffects, contractRequiredFor, isAnchorType, lotFitsSize,
   pendingContract, prestigeEffects, sizeOf,
 } from './commercial.js';
+import {
+  drawReserveForObligations, recordContinuous,
+} from './financeCore.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -93,6 +96,9 @@ export function createLedger(now = Date.now()) {
     totalOperationalQualityCosts: 0, // infra de segurança/ocorrências/manutenções (Etapa 17)
     totalOperationalQualityOperations: 0, // operação da infra de segurança (parte de totalOperational)
     totalContractFees: 0, // taxas de instalação de contratos comerciais (Etapa 18)
+    totalLoanReceived: 0, // principal de empréstimos recebido (Etapa 19; não é receita)
+    totalLoanPayments: 0, // parcelas/quitações pagas (Etapa 19)
+    totalLoanInterest: 0, // parte de juros dentro dos pagamentos (Etapa 19)
     lastAccrualAt: now, // marco do último crédito (tempo real)
     lastSeenAt: now, // último instante com o jogador presente (offline)
   };
@@ -133,6 +139,9 @@ export function ledgerTotals(ledger) {
     totalOperationalQualityCosts: ledger.totalOperationalQualityCosts ?? 0,
     totalOperationalQualityOperations: ledger.totalOperationalQualityOperations ?? 0,
     totalContractFees: ledger.totalContractFees ?? 0,
+    totalLoanReceived: ledger.totalLoanReceived ?? 0,
+    totalLoanPayments: ledger.totalLoanPayments ?? 0,
+    totalLoanInterest: ledger.totalLoanInterest ?? 0,
     // Lucro operacional acumulado (receita − despesas do dia a dia).
     // Construção é investimento e aparece separada; saldo ≈ inicial +
     // lucro operacional − construção (numa partida nova, exato).
@@ -706,6 +715,19 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     (ledger.totalOperationalQualityOperations ?? 0)
       + (t.qualityOperatingPerMin ?? 0) * minutes * expenseScale,
   );
+  // Etapa 19: operação contínua entra nos baldes do histórico financeiro
+  // (mesmos valores creditados acima, uma vez só) e despesa obrigatória
+  // que entrar na reserva encolhe a reserva de forma registrada.
+  recordContinuous(state, ledger.lastAccrualAt, now, {
+    sales,
+    rent,
+    parking,
+    attraction: attractionRevenue,
+    salaries: t.salariesPerMin * minutes * expenseScale,
+    maintenance: t.maintenancePerMin * minutes * expenseScale,
+    operational: t.operationalPerMin * minutes * expenseScale,
+  }, state.stats.money);
+  drawReserveForObligations(state);
   ledger.lastAccrualAt = now;
 
   // Prompt 08: clientes atendidos no período (clientes/min × tempo real) e

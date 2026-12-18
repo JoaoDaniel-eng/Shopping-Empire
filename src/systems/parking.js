@@ -23,6 +23,7 @@ import {
   footprintCorners, footprintsOverlap, placedDecorations,
 } from './decoration.js';
 import { conservationFactor } from './operations.js';
+import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round1 = (v) => Math.round(v * 10) / 10;
@@ -249,7 +250,7 @@ export function parkingReport(state, demandTrafficPerMin = 0) {
 
 /** Estado de cada trilha para a interface (custo, benefício, bloqueio). */
 export function parkingTrackStates(state) {
-  const money = state?.stats?.money ?? 0;
+  const money = spendableMoney(state);
   return PARKING_TRACKS.map((track) => {
     const level = parkingTrackLevel(state, track.id);
     const maxLevel = track.costs.length;
@@ -331,13 +332,17 @@ export function buyParkingUpgrade(state, trackId) {
     }
   }
   const cost = track.costs[level];
-  if ((state.stats?.money ?? 0) < cost) {
+  if (spendableMoney(state) < cost) {
     return {
       ok: false, reason: 'sem-saldo', cost,
       message: `Saldo insuficiente para ${track.label}: custa ${cost}.`,
     };
   }
   state.stats.money = round2(state.stats.money - cost);
+  recordFinanceEvent(state, {
+    category: 'infraestrutura', label: `Infraestrutura: ${track.label} nível ${level + 1}`,
+    amount: -cost, investment: true,
+  });
   state.parking.tracks[trackId] = level + 1;
   if (state.economy) {
     state.economy.totalInfrastructure = round2(

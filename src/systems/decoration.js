@@ -29,6 +29,7 @@ import {
   DECORATION_CATALOG, DECORATION_CATEGORIES, DECORATION_CONFIG,
   decorationCategoryLabel, decorationDefById,
 } from '../data/decorationConfig.js';
+import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round1 = (v) => Math.round(v * 10) / 10;
@@ -424,7 +425,7 @@ export function decorationCatalogWithStatus(state) {
     let status = 'disponivel';
     if (!unlocked) status = 'bloqueada';
     else if (atLimit) status = 'limite';
-    else if ((state?.stats?.money ?? 0) < def.price) status = 'sem-saldo';
+    else if (spendableMoney(state) < def.price) status = 'sem-saldo';
     return {
       def, status, unlocked, count,
       requirement: decorationRequirementLabel(def),
@@ -650,7 +651,7 @@ export function buyDecoration(state, typeId, x, z, rotation = 0, now = Date.now(
   const snappedZ = snapToGrid(z);
   const validation = validateDecorationPlacement(state, typeId, snappedX, snappedZ, rotation, { floor });
   if (!validation.ok) return validation;
-  if ((state.stats?.money ?? 0) < def.price) {
+  if (spendableMoney(state) < def.price) {
     return {
       ok: false, reason: 'sem-saldo',
       message: `Saldo insuficiente: ${def.name} custa ${def.price.toLocaleString('pt-BR')} reais.`,
@@ -662,6 +663,10 @@ export function buyDecoration(state, typeId, x, z, rotation = 0, now = Date.now(
       (state.economy.totalDecorations ?? 0) + def.price,
     );
   }
+  recordFinanceEvent(state, {
+    category: 'melhorias', label: `Decoração: ${def.name}`,
+    amount: -def.price, now, investment: true,
+  });
   const placed = {
     id: `decor-${state.nextDecorationSeq}`,
     typeId: def.id,
@@ -712,6 +717,12 @@ export function sellDecoration(state, decorationId) {
     state.economy.totalDecorationSales = round2(
       (state.economy.totalDecorationSales ?? 0) + refund,
     );
+  }
+  if (refund > 0) {
+    recordFinanceEvent(state, {
+      category: 'outros', label: `Venda de decoração: ${def?.name ?? 'item'}`,
+      amount: refund,
+    });
   }
   return { ok: true, placed, def, refund, beauty: decorationBeauty(state) };
 }

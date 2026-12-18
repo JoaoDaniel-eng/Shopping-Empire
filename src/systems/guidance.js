@@ -449,6 +449,13 @@ const MISSION_ROUTES = {
   bestNetPerMin: 'financas',
   netPerMin: 'financas',
   revenueTotal: 'financas',
+  reservesCreated: 'financas',
+  reserveGoalsReached: 'financas',
+  reserveDeposits: 'financas',
+  loansSettled: 'financas',
+  installmentsPaid: 'financas',
+  investmentsMade: 'financas',
+  financeHealthScore: 'financas',
   customersServed: 'missoes',
   anchors: 'comercial',
   prestigeBrands: 'comercial',
@@ -470,7 +477,31 @@ function formatMissionProgress(mission) {
  * desbloqueio já comprável/usável; depois a missão principal atual; por
  * fim, o desbloqueio mais próximo. Sempre com rota para a tela certa.
  */
-export function nextObjective(state, missionReportData = null) {
+export function nextObjective(state, missionReportData = null, now = Date.now()) {
+  // Etapa 19: parcela atrasada ou vencendo em até 3 min de jogo vira o
+  // próximo objetivo (uma vez, sem spam) — dívida não pode passar batida.
+  const loans = state.finance?.loans ?? [];
+  const overdue = loans.find((loan) => loan.overdueSince);
+  const dueSoon = loans
+    .filter((loan) => loan.nextDueAt - now <= 3 * 60000)
+    .sort((a, b) => a.nextDueAt - b.nextDueAt)[0];
+  const urgentLoan = overdue ?? dueSoon;
+  if (urgentLoan) {
+    const minutes = Math.max(0, Math.ceil((urgentLoan.nextDueAt - now) / 60000));
+    return {
+      id: `financas:parcela:${urgentLoan.id}:${overdue ? 'atrasada' : 'vencendo'}`,
+      kind: 'financas',
+      eyebrow: overdue ? 'Parcela atrasada' : 'Parcela vencendo',
+      title: overdue
+        ? 'Regularize a parcela do empréstimo'
+        : 'Parcela do empréstimo vence em breve',
+      progress: overdue ? 0 : 0.8,
+      progressLabel: overdue
+        ? 'mora com teto · novo crédito bloqueado até pagar'
+        : `vence em ${minutes} min de jogo · débito automático`,
+      route: 'financas',
+    };
+  }
   const candidates = unlockCandidates(state);
   const readyCount = finite(missionReportData?.readyCount);
   const main = missionReportData?.main?.find(

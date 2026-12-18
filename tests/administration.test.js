@@ -513,7 +513,7 @@ test('migração v13: departamentos merecidos com equipe mínima, sem custo retr
   const moneyBefore = raw.stats.money;
   const migrated = sanitizeState(raw, NOW);
   assert.equal(migrated.version, SAVE_VERSION);
-  assert.equal(SAVE_VERSION, 18);
+  assert.equal(SAVE_VERSION, 19);
   assert.equal(migrated.stats.money, moneyBefore, 'sem cobrança retroativa');
   const report = administrationReport(migrated);
   assert.equal(report.totals.departmentsUnlocked, 8);

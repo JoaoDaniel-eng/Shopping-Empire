@@ -30,8 +30,8 @@ const NOW = Date.now();
 
 test('save v17: partida nova tem tutorial ativo e qualidade automática', () => {
   const state = createInitialState(NOW);
-  assert.equal(SAVE_VERSION, 18);
-  assert.equal(state.version, 18);
+  assert.equal(SAVE_VERSION, 19);
+  assert.equal(state.version, 19);
   assert.equal(state.settings.quality, 'automatica');
   const tutorial = tutorialReport(state);
   assert.equal(tutorial.active, true);
@@ -46,7 +46,7 @@ test('save veterano migra sem tutorial, sem enxurrada e preservando qualidade ma
     settings: { quality: 'media' },
     expansionsUnlocked: ['expansao-oeste', 'expansao-leste'],
   }, NOW);
-  assert.equal(veteran.version, 18);
+  assert.equal(veteran.version, 19);
   assert.equal(veteran.stats.money, 123456);
   assert.equal(veteran.settings.quality, 'media', 'escolha manual preservada');
   assert.equal(tutorialReport(veteran).active, false);

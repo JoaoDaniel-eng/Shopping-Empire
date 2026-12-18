@@ -83,6 +83,12 @@
 //   contratos/âncoras), `contract` por loja (opção, condições e prazo) e
 //   `economy.totalContractFees`. Save anterior migra ganhando marca/porte/
 //   prestígio das lojas existentes, SEM contrato retroativo obrigatório.
+// - v19 (Etapa 19): + `finance` (histórico de movimentações com baldes de
+//   operação e arquivamento, empréstimos/parcelas, reservas com objetivo,
+//   investimentos registrados e estatísticas financeiras) e
+//   `economy.totalLoanReceived/totalLoanPayments/totalLoanInterest`.
+//   Save anterior migra sem dívida/reserva e com o histórico começando na
+//   migração — nenhum passado inventado; reserva nunca passa do saldo.
 // - v17 (polimento): + `guidance` (tutorial inicial, descobertas já vistas)
 //   e qualidade gráfica automática/baixa nas configurações. Save anterior
 //   nasce com tutorial concluído e descobertas marcadas: quem já joga não
@@ -130,11 +136,14 @@ import {
 import {
   createCommercialState, sanitizeCommercialState, sanitizeContract,
 } from '../systems/commercial.js';
+import {
+  createFinanceState, sanitizeFinanceState,
+} from '../systems/financeCore.js';
 
 export { formatMoney };
 
 export const SAVE_KEY = 'shopping-empire-save';
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 
 export function createInitialState(now = Date.now()) {
   const state = {
@@ -158,6 +167,7 @@ export function createInitialState(now = Date.now()) {
     operations: createOperationsState(now), // qualidade operacional (Etapa 17)
     guidance: createGuidanceState(), // tutorial/descobertas (polimento)
     commercial: createCommercialState(), // marcas/contratos/âncoras (Etapa 18)
+    finance: createFinanceState(now), // finanças avançadas (Etapa 19)
     offline: createOfflineState(now), // ganhos offline (Prompt 10)
     createdAt: now,
     updatedAt: now,
@@ -279,6 +289,7 @@ export function sanitizeLedger(rawLedger, stores, rawState, now = Date.now()) {
       'totalDepartmentSalaries', 'totalDepartmentOperations',
       'totalAdministration', 'totalMarketingCosts', 'totalMarketingRevenue',
       'totalOperationalQualityCosts', 'totalOperationalQualityOperations', 'totalContractFees',
+      'totalLoanReceived', 'totalLoanPayments', 'totalLoanInterest',
     ]) {
       const value = total(rawLedger[key]);
       if (value !== null) ledger[key] = value;
@@ -447,6 +458,14 @@ export function sanitizeState(raw, now = Date.now()) {
     base,
     isFiniteNumber(raw.version) && raw.version >= 17 ? raw.guidance : null,
     { veteran: !(isFiniteNumber(raw.version) && raw.version >= 17) },
+  );
+  // Finanças avançadas (Etapa 19): só save v19 traz o bloco; save anterior
+  // migra sem dívida/reserva e histórico começando agora. Saneamento por
+  // último, com o saldo final conhecido (reserva nunca passa do saldo).
+  sanitizeFinanceState(
+    base,
+    isFiniteNumber(raw.version) && raw.version >= 19 ? raw.finance : null,
+    now,
   );
   if (isFiniteNumber(raw.createdAt)) base.createdAt = raw.createdAt;
   base.updatedAt = now;

@@ -22,6 +22,7 @@ import {
 } from '../systems/economy.js';
 import { formatOfflineDuration } from '../systems/offline.js';
 import { ICONS } from './icons.js';
+import { financePanelHtml } from './financePanel.js';
 
 const ACTIONS = [
   { id: 'construir', label: 'Construir' },
@@ -587,110 +588,26 @@ export function createHud(root, callbacks) {
     }
   }
 
-  // ── Painel financeiro do shopping inteiro ────────────────────────────────
-  function financeHtml(report) {
-    const t = report.totals;
-    const l = report.ledger;
-    const summaryCell = (label, value, cls = '') =>
-      `<div class="${cls}"><small>${label}</small><strong>${value}</strong></div>`;
-    const rate = (v) => v.toLocaleString('pt-BR', {
-      minimumFractionDigits: 2, maximumFractionDigits: 2,
+  // ── Central financeira (Etapa 19): abas em financePanel.js ─────────────
+  const financeUi = {
+    tab: 'visao', periodId: '60min',
+    historyCategory: 'todas', historyPeriodId: 'tudo',
+    pendingLoanTier: null, pendingSettleId: null,
+  };
+  function financeReportForUi() {
+    return callbacks.getFinanceReport?.({
+      tab: financeUi.tab,
+      periodId: financeUi.periodId,
+      historyCategory: financeUi.historyCategory,
+      historyPeriodId: financeUi.historyPeriodId,
     });
-    const storeRows = report.stores.map((store) => `
-      <div class="finance-row">
-        <span class="finance-store">${store.name}<small>${store.kind} · Nv. ${store.level} · ${store.employees} func.</small></span>
-        <span>${rate(store.salesPerMin)}</span>
-        <span>${rate(store.rentPerMin)}</span>
-        <span class="is-expense">−${rate(store.expensesPerMin)}</span>
-        <span class="is-net">${rate(store.netPerMin)}</span>
-      </div>`).join('');
-    return `
-      <div class="panel-head">
-        <span class="panel-icon">${ICONS.money}</span>
-        <div>
-          <h2>Finanças do shopping</h2>
-          <small class="panel-subtitle">Vendas + aluguel − despesas, em tempo real</small>
-        </div>
-      </div>
-      <div class="store-stats finance-summary">
-        ${summaryCell('Dinheiro disponível', formatMoney(report.money), 'is-balance')}
-        ${summaryCell('Lucro líquido', formatMoneyPerMin(t.netPerMin), 'is-net')}
-        ${summaryCell('Receita bruta', formatMoneyPerMin(t.grossPerMin))}
-        ${summaryCell('Vendas das lojas', formatMoneyPerMin(t.salesPerMin))}
-        ${summaryCell('Aluguel das lojas', formatMoneyPerMin(t.rentPerMin))}
-        ${summaryCell('Estacionamento pago', formatMoneyPerMin(t.parkingPerMin ?? 0))}
-        ${summaryCell('Ingressos das atrações', `${formatMoneyPerMin(t.attractionRevenuePerMin ?? 0)} · ${(t.attractionSharePercent ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}% das vendas`)}
-        ${summaryCell('Despesas', `−${formatMoneyPerMin(t.expensesPerMin)}`, 'is-expense-cell')}
-        ${summaryCell('Receita por hora', `${formatMoney(t.grossPerHour)}/h`)}
-        ${summaryCell('Lucro por hora', `${formatMoney(t.netPerHour)}/h`, 'is-net')}
-        ${summaryCell('Clientes atendidos', `${t.customersPerMin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/min`)}
-      </div>
-      <h3 class="finance-title">Faturamento por loja (R$/min)</h3>
-      <div class="finance-table">
-        <div class="finance-row finance-head-row">
-          <span>Loja</span><span>Vendas</span><span>Aluguel</span><span>Despesas</span><span>Líquido</span>
-        </div>
-        ${storeRows}
-        <div class="finance-row finance-parking-row">
-          <span class="finance-store">Estacionamento pago<small>${report.parking ? `${report.parking.occupiedTarget} veículo(s) · ${report.parking.priceLabel} por permanência` : 'receita complementar'}</small></span>
-          <span>${rate(t.parkingPerMin ?? 0)}</span>
-          <span>—</span>
-          <span class="is-expense">—</span>
-          <span class="is-net">${rate(t.parkingPerMin ?? 0)}</span>
-        </div>
-        ${report.administration ? `<div class="finance-row finance-admin-row">
-          <span class="finance-store">Departamentos do shopping<small>${report.administration.totals.departmentsUnlocked}/8 ativos · eficiência média ${Math.round(report.administration.totals.averageEfficiency)}/100 · ${report.administration.totals.employees} funcionário(s)</small></span>
-          <span>—</span><span>—</span>
-          <span class="is-expense">−${rate(t.administrationPerMin ?? 0)}</span>
-          <span class="is-expense">−${rate(t.administrationPerMin ?? 0)}</span>
-        </div>` : ''}
-        <div class="finance-row finance-total-row">
-          <span class="finance-store">Total<small>${t.stores} loja(s) · ${t.employees} funcionários</small></span>
-          <span>${rate(t.salesPerMin + (t.parkingPerMin ?? 0))}</span>
-          <span>${rate(t.rentPerMin)}</span>
-          <span class="is-expense">−${rate(t.expensesPerMin)}</span>
-          <span class="is-net">${rate(t.netPerMin)}</span>
-        </div>
-      </div>
-      ${report.popularity ? `<h3 class="finance-title">Visitantes e popularidade</h3>
-      ${factsList([
-        `Fluxo de visitantes: ${report.footTrafficPerMin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/min`,
-        `Popularidade ${Math.round(report.popularity.score)}/100: ${report.popularity.trafficPercent >= 0 ? '+' : ''}${report.popularity.trafficPercent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% de fluxo (${report.popularity.extraVisitorsPerMin >= 0 ? '+' : ''}${report.popularity.extraVisitorsPerMin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} visitantes/min)`,
-        `Satisfação dos visitantes: ${Math.round(report.visitorSatisfaction ?? 0)}/100 · reputação ${Math.round(report.reputationScore ?? 0)}/100 (${report.reputationCategory ?? ''})`,
-      ])}` : ''}
-      <h3 class="finance-title">Despesas por tipo</h3>
-      ${factsList([
-        `Salários das equipes das lojas: ${formatMoneyPerMin(t.storeSalariesPerMin ?? t.salariesPerMin)}`,
-        `Salários dos departamentos: ${formatMoneyPerMin(t.departmentSalariesPerMin ?? 0)} (equipes + gestores)`,
-        `Manutenção das lojas: ${formatMoneyPerMin(t.maintenancePerMin)}`,
-        `Custos operacionais gerais: ${formatMoneyPerMin(t.genericOperationalPerMin ?? t.operationalPerMin)}`,
-        `Operação dos departamentos: ${formatMoneyPerMin(t.departmentOperatingPerMin ?? 0)}`,
-        `Infraestrutura de segurança (câmeras/postos/central): ${formatMoneyPerMin(t.qualityOperatingPerMin ?? 0)}`, 
-        ...(report.administration ? [`Departamentos custam ${formatMoneyPerMin(t.administrationPerMin ?? 0)} no total${report.administration.totals.costShareOfGrossPercent !== undefined ? ` (${report.administration.totals.costShareOfGrossPercent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% da receita bruta)` : ''} — veja em Funcionários → Administração.`] : []),
-      ])}
-      ${offlineHtml(report.offline)}
-      <h3 class="finance-title">Acumulado</h3>
-      ${factsList([
-        `Receita total acumulada: ${formatMoney(l.totalRevenue)} (vendas ${formatMoney(l.totalSales)} + aluguel ${formatMoney(l.totalRent)} + estacionamento ${formatMoney(l.totalParkingRevenue ?? 0)})`,
-        `Despesas operacionais acumuladas: ${formatMoney(l.totalExpenses)}`,
-        `Gastos com construção: ${formatMoney(l.totalConstruction)}`,
-        `Instalações de contratos comerciais: ${formatMoney(l.totalContractFees ?? 0)}`,
-
-        `Contratações e treinamentos: ${formatMoney(l.totalStaffing ?? 0)}`,
-        `Melhorias de lojas: ${formatMoney(l.totalUpgrades ?? 0)}`,
-        `Expansões de setores: ${formatMoney(l.totalExpansion ?? 0)}`,
-        `Recompensas de missões/conquistas: ${formatMoney(l.totalRewards ?? 0)}`,
-        `Ganhos offline coletados: ${formatMoney(l.totalOfflineEarnings ?? 0)} · melhorias offline: ${formatMoney(l.totalOfflineUpgrades ?? 0)}`,
-        `Estacionamento pago acumulado: ${formatMoney(l.totalParkingRevenue ?? 0)} · melhorias de infraestrutura: ${formatMoney(l.totalInfrastructure ?? 0)}`,
-        `Ingressos das atrações acumulados: ${formatMoney(l.totalAttractionRevenue ?? 0)} (parte das vendas) · eventos especiais: ${formatMoney(l.totalEventCosts ?? 0)} investidos`,
-        `Departamentos acumulados: salários ${formatMoney(l.totalDepartmentSalaries ?? 0)} · operação ${formatMoney(l.totalDepartmentOperations ?? 0)} · contratações/melhorias/problemas ${formatMoney(l.totalAdministration ?? 0)}`,
-        `Qualidade operacional acumulada: infraestrutura/ocorrências/manutenções ${formatMoney(l.totalOperationalQualityCosts ?? 0)} · operação da segurança ${formatMoney(l.totalOperationalQualityOperations ?? 0)} (parte das despesas operacionais)`,
-        `Marketing acumulado: investimento ${formatMoney(l.totalMarketingCosts ?? 0)} · receita adicional atribuída ${formatMoney(l.totalMarketingRevenue ?? 0)} (parte das vendas, sem somar duas vezes)`, 
-        ...(report.beauty ? [`Beleza do shopping: ${Math.round(report.beauty.beauty.score)}/100 · ${report.beauty.placedCount} decoração(ões) · gasto em decoração: ${formatMoney(l.totalDecorations ?? 0)} · reembolsos: ${formatMoney(l.totalDecorationSales ?? 0)}`] : []),
-        `Lucro operacional acumulado: ${formatMoney(l.totalNetProfit)}`,
-      ])}
-      <p class="panel-note">Com o jogo aberto, as lojas faturam a 100%. Fechado ou em segundo plano por mais de 2 minutos, faturam com a eficiência offline até o teto de acumulação — e você coleta ao voltar. O aluguel é a parte que cada loja paga ao shopping, separada das vendas dela.</p>
-    `;
+  }
+  function renderFinancePanel() {
+    const report = financeReportForUi();
+    if (!report) return;
+    const scroll = panel.scrollTop;
+    panelBody.innerHTML = financePanelHtml(report, financeUi, offlineHtml(report.offline));
+    panel.scrollTop = scroll;
   }
 
   const pctPoints = (v, { sign = false } = {}) => {
@@ -744,17 +661,22 @@ export function createHud(root, callbacks) {
       </div>`;
   }
 
-  function openFinancePanel() {
-    const report = callbacks.getFinanceReport?.();
+  function openFinancePanel(tab = null) {
+    if (typeof tab === 'string' && tab) financeUi.tab = tab;
+    const report = financeReportForUi();
     if (!report) return;
     closeBuildMenu({ notify: false });
-    if (openPanelId === 'financas') {
+    if (openPanelId === 'financas' && !tab) {
       closePanel();
+      return;
+    }
+    if (openPanelId === 'financas') {
+      renderFinancePanel();
       return;
     }
     openPanelId = null;
     panel.classList.add('panel-finance');
-    showPanel('financas', financeHtml(report));
+    showPanel('financas', financePanelHtml(report, financeUi, offlineHtml(report.offline)));
   }
 
   // Enquanto o ponteiro está sobre um botão do painel (ex.: comprar
@@ -768,14 +690,18 @@ export function createHud(root, callbacks) {
     if (event.target.closest('button')) panelButtonHover = false;
   });
 
-  /** Re-renderiza o painel financeiro ao vivo, preservando a rolagem. */
+  /**
+   * Atualiza a central financeira ao vivo sem remontar o painel a cada
+   * tick: chamada em cadência lenta pelo main e nunca enquanto o jogador
+   * está com o dedo/cursor num botão ou digitando num campo (reserva).
+   */
   function updateFinancePanel() {
     if (openPanelId !== 'financas' || panelButtonHover) return;
-    const report = callbacks.getFinanceReport?.();
-    if (!report) return;
-    const scroll = panel.scrollTop;
-    panelBody.innerHTML = financeHtml(report);
-    panel.scrollTop = scroll;
+    const active = document.activeElement;
+    if (active && panelBody.contains(active)
+      && ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName)) return;
+    if (financeUi.pendingLoanTier || financeUi.pendingSettleId) return;
+    renderFinancePanel();
   }
 
 
@@ -2876,7 +2802,10 @@ export function createHud(root, callbacks) {
     construcao: 'Construção', economia: 'Economia', visitantes: 'Visitantes',
     expansao: 'Expansão', funcionarios: 'Funcionários', reputacao: 'Reputação',
     offline: 'Ganhos offline', decoracao: 'Decoração',
-    infraestrutura: 'Infraestrutura',
+    infraestrutura: 'Infraestrutura', arquitetura: 'Arquitetura e andares',
+    entretenimento: 'Entretenimento e atrações', administracao: 'Administração e departamentos',
+    marketing: 'Marketing e campanhas', qualidade: 'Segurança, limpeza e manutenção',
+    comercial: 'Marcas, contratos e âncoras', financas: 'Finanças e crédito',
   };
 
   function missionProgressText(entry) {
@@ -4011,6 +3940,114 @@ export function createHud(root, callbacks) {
     if (collect) callbacks.onCollectOffline?.();
   });
 
+  // Central financeira (Etapa 19): delegação única — abas, filtros,
+  // empréstimos, reservas e atalhos sobrevivem aos re-renders ao vivo.
+  panelBody.addEventListener('click', (event) => {
+    if (openPanelId !== 'financas') return;
+    const tab = event.target.closest('[data-fin-tab]');
+    if (tab) {
+      financeUi.tab = tab.dataset.finTab;
+      financeUi.pendingLoanTier = null;
+      financeUi.pendingSettleId = null;
+      panel.scrollTop = 0;
+      renderFinancePanel();
+      return;
+    }
+    const period = event.target.closest('[data-fin-period]');
+    if (period) { financeUi.periodId = period.dataset.finPeriod; renderFinancePanel(); return; }
+    const historyPeriod = event.target.closest('[data-fin-history-period]');
+    if (historyPeriod) {
+      financeUi.historyPeriodId = historyPeriod.dataset.finHistoryPeriod;
+      renderFinancePanel();
+      return;
+    }
+    const route = event.target.closest('[data-fin-route]');
+    if (route) { callbacks.onFinanceRoute?.(route.dataset.finRoute); return; }
+    if (event.target.closest('[data-fin-cancel]')) {
+      financeUi.pendingLoanTier = null;
+      financeUi.pendingSettleId = null;
+      renderFinancePanel();
+      return;
+    }
+    const loan = event.target.closest('[data-fin-loan]');
+    if (loan) { financeUi.pendingLoanTier = loan.dataset.finLoan; renderFinancePanel(); return; }
+    const loanConfirm = event.target.closest('[data-fin-loan-confirm]');
+    if (loanConfirm) {
+      financeUi.pendingLoanTier = null;
+      callbacks.onFinanceAction?.('take-loan', { tierId: loanConfirm.dataset.finLoanConfirm });
+      return;
+    }
+    const payNext = event.target.closest('[data-fin-pay-next]');
+    if (payNext) {
+      callbacks.onFinanceAction?.('pay-next', { loanId: payNext.dataset.finPayNext });
+      return;
+    }
+    const settle = event.target.closest('[data-fin-settle]');
+    if (settle) { financeUi.pendingSettleId = settle.dataset.finSettle; renderFinancePanel(); return; }
+    const settleConfirm = event.target.closest('[data-fin-settle-confirm]');
+    if (settleConfirm) {
+      financeUi.pendingSettleId = null;
+      callbacks.onFinanceAction?.('settle-loan', { loanId: settleConfirm.dataset.finSettleConfirm });
+      return;
+    }
+    const amountOf = (reserveId) => Number(
+      panelBody.querySelector(`[data-fin-reserve-amount="${reserveId}"]`)?.value || 0,
+    );
+    const deposit = event.target.closest('[data-fin-deposit]');
+    if (deposit) {
+      callbacks.onFinanceAction?.('deposit-reserve', {
+        reserveId: deposit.dataset.finDeposit,
+        amount: amountOf(deposit.dataset.finDeposit),
+      });
+      return;
+    }
+    const withdraw = event.target.closest('[data-fin-withdraw]');
+    if (withdraw) {
+      callbacks.onFinanceAction?.('withdraw-reserve', {
+        reserveId: withdraw.dataset.finWithdraw,
+        amount: amountOf(withdraw.dataset.finWithdraw),
+      });
+      return;
+    }
+    const withdrawAll = event.target.closest('[data-fin-withdraw-all]');
+    if (withdrawAll) {
+      callbacks.onFinanceAction?.('withdraw-reserve', {
+        reserveId: withdrawAll.dataset.finWithdrawAll, amount: null,
+      });
+      return;
+    }
+    const closeReserve = event.target.closest('[data-fin-close-reserve]');
+    if (closeReserve) {
+      callbacks.onFinanceAction?.('close-reserve', {
+        reserveId: closeReserve.dataset.finCloseReserve,
+      });
+      return;
+    }
+    const suggested = event.target.closest('[data-fin-suggested]');
+    if (suggested) {
+      const nameInput = panelBody.querySelector('[data-fin-new-name]');
+      const goalInput = panelBody.querySelector('[data-fin-new-goal]');
+      if (nameInput) nameInput.value = suggested.dataset.name;
+      if (goalInput) goalInput.value = suggested.dataset.goal;
+      nameInput?.focus();
+      return;
+    }
+    if (event.target.closest('[data-fin-create-reserve]')) {
+      callbacks.onFinanceAction?.('create-reserve', {
+        name: panelBody.querySelector('[data-fin-new-name]')?.value ?? '',
+        goal: Number(panelBody.querySelector('[data-fin-new-goal]')?.value || 0),
+        deposit: Number(panelBody.querySelector('[data-fin-new-deposit]')?.value || 0),
+      });
+    }
+  });
+  panelBody.addEventListener('change', (event) => {
+    const select = event.target.closest('[data-fin-history-category]');
+    if (select && openPanelId === 'financas') {
+      financeUi.historyCategory = select.value;
+      renderFinancePanel();
+    }
+  });
+
   root.querySelectorAll('[data-action]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.action;
@@ -4027,7 +4064,7 @@ export function createHud(root, callbacks) {
   });
   root.querySelector('[data-close]').addEventListener('click', closePanel);
   root.querySelector('[data-overview]')?.addEventListener('click', () => callbacks.onOverview?.());
-  statEls.moneyButton.addEventListener('click', openFinancePanel);
+  statEls.moneyButton.addEventListener('click', () => openFinancePanel());
   root.querySelectorAll('[data-mall-open]').forEach((btn) => {
     btn.addEventListener('click', openMallPanel);
   });
@@ -4225,6 +4262,7 @@ export function createHud(root, callbacks) {
     isMallOpen: () => openPanelId === 'shopping',
     isStaffOpen: () => openPanelId === 'funcionarios',
     isFinanceOpen: () => openPanelId === 'financas',
+    financeTab: () => financeUi.tab,
     openBuildMenu,
     refreshBuildMenu,
     openCommercialPanel,

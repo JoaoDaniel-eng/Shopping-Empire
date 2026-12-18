@@ -21,6 +21,7 @@ import {
 } from '../data/upgradesConfig.js';
 import { attractionMetaOf } from '../data/entertainmentConfig.js';
 import { brandOf, sizeOf } from '../data/commercialConfig.js';
+import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 
 /**
  * Melhorias especiais compráveis de um estabelecimento: atrações (Etapa 14)
@@ -141,18 +142,21 @@ export function specialUpgradeStates(state, instance) {
     let status = 'disponivel';
     if (owned.has(special.id)) status = 'comprada';
     else if (instance.level < special.unlockLevel) status = 'bloqueada';
-    else if (state.stats.money < cost) status = 'sem-saldo';
+    else if (spendableMoney(state) < cost) status = 'sem-saldo';
     return { special, cost, status };
   });
 }
 
 const findStore = (state, storeId) => (state.stores ?? []).find((s) => s.id === storeId) ?? null;
 
-function chargeUpgrade(state, cost) {
+function chargeUpgrade(state, cost, label = 'Melhoria de loja') {
   state.stats.money = round2(Math.max(0, state.stats.money - cost));
   if (state.economy) {
     state.economy.totalUpgrades = round2((state.economy.totalUpgrades ?? 0) + cost);
   }
+  recordFinanceEvent(state, {
+    category: 'melhorias', label, amount: -cost, investment: true,
+  });
 }
 
 /** Valida subir o nível da loja. Devolve { ok, cost } ou erro exibível. */
@@ -167,10 +171,10 @@ export function validateLevelUpgrade(state, storeId) {
       message: `${def.name} já está no nível máximo (${MAX_STORE_LEVEL}).`,
     };
   }
-  if (state.stats.money < cost) {
+  if (spendableMoney(state) < cost) {
     return {
       ok: false, reason: 'sem-saldo',
-      message: `Saldo insuficiente para melhorar ${def.name} (faltam R$ ${Math.ceil(cost - state.stats.money).toLocaleString('pt-BR')}).`,
+      message: `Saldo insuficiente para melhorar ${def.name} (faltam R$ ${Math.ceil(cost - spendableMoney(state)).toLocaleString('pt-BR')}).`,
     };
   }
   return { ok: true, cost, store, def };
@@ -185,7 +189,7 @@ export function upgradeStoreLevel(state, storeId) {
   if (!validation.ok) return validation;
   const { cost, store, def } = validation;
   const fromLevel = store.level;
-  chargeUpgrade(state, cost);
+  chargeUpgrade(state, cost, `Ampliação de ${def.name} para o nível ${fromLevel + 1}`);
   store.level = fromLevel + 1;
   const unlockedSpecials = specialsForStore(def)
     .filter((s) => s.unlockLevel === store.level);
@@ -216,10 +220,10 @@ export function validateSpecialUpgrade(state, storeId, specialId) {
     };
   }
   const cost = specialUpgradeCost(def, special);
-  if (state.stats.money < cost) {
+  if (spendableMoney(state) < cost) {
     return {
       ok: false, reason: 'sem-saldo',
-      message: `Saldo insuficiente para ${special.name} (faltam R$ ${Math.ceil(cost - state.stats.money).toLocaleString('pt-BR')}).`,
+      message: `Saldo insuficiente para ${special.name} (faltam R$ ${Math.ceil(cost - spendableMoney(state)).toLocaleString('pt-BR')}).`,
     };
   }
   return { ok: true, cost, store, def, special };
@@ -230,7 +234,7 @@ export function buySpecialUpgrade(state, storeId, specialId) {
   const validation = validateSpecialUpgrade(state, storeId, specialId);
   if (!validation.ok) return validation;
   const { cost, store, def, special } = validation;
-  chargeUpgrade(state, cost);
+  chargeUpgrade(state, cost, `Melhoria especial ${special.name} (${def.name})`);
   store.specialUpgrades = [...ownedSpecialIds(store, def), special.id];
   return { ok: true, cost, store, def, special };
 }

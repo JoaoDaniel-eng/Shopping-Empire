@@ -17,6 +17,7 @@ import {
   CAMERA_MARGIN, EXPANSIONS, EXPANSION_XP, FULL_MAP_BOUNDS, INITIAL_BOUNDS,
   MALL_STAGES, SECTORS, SECTOR_BONUS, expansionById, sectorById,
 } from '../data/expansionConfig.js';
+import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 
 export { EXPANSION_XP, SECTOR_BONUS };
 
@@ -84,7 +85,7 @@ export function expansionStatus(state, expansionId, mallLevel = state?.stats?.ma
   let status = 'disponivel';
   if (unlocked) status = 'desbloqueada';
   else if (mallLevel < expansion.mallLevel) status = 'sem-nivel';
-  else if ((state?.stats?.money ?? 0) < expansion.cost) status = 'sem-saldo';
+  else if (spendableMoney(state) < expansion.cost) status = 'sem-saldo';
   return {
     expansion,
     sector,
@@ -92,7 +93,7 @@ export function expansionStatus(state, expansionId, mallLevel = state?.stats?.ma
     unlocked,
     lots: lotsOfSector(expansionId),
     lotCount: lotsOfSector(expansionId).length,
-    missingMoney: Math.max(0, expansion.cost - (state?.stats?.money ?? 0)),
+    missingMoney: Math.max(0, expansion.cost - spendableMoney(state)),
     missingLevels: Math.max(0, expansion.mallLevel - mallLevel),
   };
 }
@@ -115,10 +116,10 @@ export function validateExpansionPurchase(state, expansionId, mallLevel = state?
       message: `${sector.name} exige nível ${expansion.mallLevel} do shopping (você está no ${mallLevel}). Construa e evolua lojas para subir de nível.`,
     };
   }
-  if (state.stats.money < expansion.cost) {
+  if (spendableMoney(state) < expansion.cost) {
     return {
       ok: false, reason: 'sem-saldo',
-      message: `Saldo insuficiente para ${sector.name}: faltam R$ ${Math.ceil(expansion.cost - state.stats.money).toLocaleString('pt-BR')}.`,
+      message: `Saldo insuficiente para ${sector.name}: faltam R$ ${Math.ceil(expansion.cost - spendableMoney(state)).toLocaleString('pt-BR')}.`,
     };
   }
   return { ok: true, ...info };
@@ -137,6 +138,10 @@ export function buyExpansion(state, expansionId, mallLevel = state?.stats?.mallL
   if (state.economy) {
     state.economy.totalExpansion = round2((state.economy.totalExpansion ?? 0) + expansion.cost);
   }
+  recordFinanceEvent(state, {
+    category: 'construcao', label: `Expansão: ${sector.name}`,
+    amount: -expansion.cost, investment: true,
+  });
   state.expansionsUnlocked = [...unlockedExpansionIds(state), expansionId];
   return {
     ok: true,

@@ -28,6 +28,7 @@ import {
   promotionById, segmentById,
 } from '../data/marketingConfig.js';
 import { effectiveMallLevel } from './progression.js';
+import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 
 const CAPS = MARKETING_CAPS;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -607,8 +608,11 @@ export function estimateMarketingAction(state, def, {
 
 // ── Iniciar ações ────────────────────────────────────────────────────────────
 
-function chargeMarketing(state, cost) {
+function chargeMarketing(state, cost, label = 'Ação de marketing') {
   state.stats.money = round2(state.stats.money - cost);
+  recordFinanceEvent(state, {
+    category: 'marketing', label, amount: -cost, investment: true,
+  });
   if (state.economy) {
     state.economy.totalMarketingCosts = round2(
       (state.economy.totalMarketingCosts ?? 0) + cost,
@@ -635,7 +639,7 @@ function validateStart(state, def, kind, now) {
       message: `${def.name} em resfriamento por mais ${Math.ceil(cooling / 60000)} min.`,
     };
   }
-  if (state.stats.money < def.cost) {
+  if (spendableMoney(state) < def.cost) {
     return {
       ok: false, reason: 'sem-saldo',
       message: `Saldo insuficiente para ${def.name} (custa R$ ${def.cost.toLocaleString('pt-BR')}).`,
@@ -667,7 +671,7 @@ export function startCampaign(state, campaignId, segmentId = 'geral', baseline =
   const estimate = estimateMarketingAction(state, def, {
     kind: 'campanha', segmentId: segment.id, baseline,
   });
-  chargeMarketing(state, def.cost);
+  chargeMarketing(state, def.cost, `Campanha: ${def.name}`);
   const entry = {
     id: def.id,
     segmentId: segment.id,
@@ -701,7 +705,7 @@ export function startPromotion(state, promotionId, baseline = null, now = Date.n
   const valid = validateStart(state, def, 'promocao', now);
   if (!valid.ok) return valid;
   const estimate = estimateMarketingAction(state, def, { kind: 'promocao', baseline });
-  chargeMarketing(state, def.cost);
+  chargeMarketing(state, def.cost, `Promoção: ${def.name}`);
   const entry = {
     id: def.id,
     startedAt: now,
@@ -737,7 +741,7 @@ export function startPromoEvent(state, eventId, metrics = null, baseline = null,
   const valid = validateStart(state, def, 'evento', now);
   if (!valid.ok) return valid;
   const estimate = estimateMarketingAction(state, def, { kind: 'evento', baseline });
-  chargeMarketing(state, def.cost);
+  chargeMarketing(state, def.cost, `Evento promocional: ${def.name}`);
   m.activePromoEvent = {
     id: def.id,
     startedAt: now,
@@ -827,7 +831,7 @@ export function startOpening(state, key, baseline = null, now = Date.now()) {
   if (m.activeOpening && (now < m.activeOpening.endsAt || includeJustEnded)) {
     return { ok: false, reason: 'outra-ativa', message: 'Já há uma inauguração acontecendo.' };
   }
-  if (state.stats.money < pending.cost) {
+  if (spendableMoney(state) < pending.cost) {
     return {
       ok: false, reason: 'sem-saldo',
       message: `Saldo insuficiente para a inauguração (custa R$ ${pending.cost.toLocaleString('pt-BR')}).`,
@@ -839,7 +843,7 @@ export function startOpening(state, key, baseline = null, now = Date.now()) {
     cost: pending.cost,
   };
   const estimate = estimateMarketingAction(state, def, { kind: 'abertura', baseline });
-  chargeMarketing(state, pending.cost);
+  chargeMarketing(state, pending.cost, `Inauguração: ${pending.label}`);
   m.pendingOpenings = m.pendingOpenings.filter((o) => o.key !== key);
   m.doneOpeningKeys = [...m.doneOpeningKeys, key].slice(-60);
   m.activeOpening = {
@@ -878,13 +882,13 @@ export function buyAdSpace(state, spaceId, now = Date.now()) {
     return { ok: false, reason: 'requisitos', message: `${def.name} exige ${gaps.join(', ')}.` };
   }
   const cost = def.costs[level];
-  if (state.stats.money < cost) {
+  if (spendableMoney(state) < cost) {
     return {
       ok: false, reason: 'sem-saldo',
       message: `Saldo insuficiente para ${def.name} (custa R$ ${cost.toLocaleString('pt-BR')}).`,
     };
   }
-  chargeMarketing(state, cost);
+  chargeMarketing(state, cost, `Espaço publicitário: ${def.name}`);
   m.adSpaces[def.id] = level + 1;
   m.stats.adSpacesBought += 1;
   return { ok: true, def, level: level + 1, cost };
@@ -963,6 +967,10 @@ export function syncMarketing(state, metrics = null, now = Date.now()) {
         m.activePromoEvent.rewardClaimed = true;
         m.stats.promoEventsCompleted += 1;
         state.stats.money = round2(state.stats.money + def.reward.money);
+        recordFinanceEvent(state, {
+          category: 'recompensas', label: `Recompensa do evento promocional ${def.name}`,
+          amount: def.reward.money, now,
+        });
         if (state.economy) {
           state.economy.totalRewards = round2(
             (state.economy.totalRewards ?? 0) + def.reward.money,
@@ -1005,7 +1013,7 @@ function actionStatus(state, def, kind, now, { activeIds = new Set(), limitReach
   if (gaps.length) return 'bloqueada';
   if (cooldownRemaining(state, kind, def.id, now) > 0) return 'resfriamento';
   if (limitReached) return 'limite';
-  if (state.stats.money < def.cost) return 'sem-saldo';
+  if (spendableMoney(state) < def.cost) return 'sem-saldo';
   return 'disponivel';
 }
 
@@ -1064,7 +1072,7 @@ export function marketingReport(state, {
     result: acc.result + h.result,
   }), { invested: 0, extraVisitors: 0, extraRevenue: 0, result: 0 });
   return {
-    money: state.stats.money,
+    money: spendableMoney(state),
     departmentActive: team.departmentActive,
     team,
     spaces,

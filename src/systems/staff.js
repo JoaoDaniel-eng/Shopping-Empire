@@ -23,6 +23,7 @@ import {
 } from '../data/staffConfig.js';
 import { effectiveMallLevel, mallStaffSlotBonus } from './progression.js';
 import { brandOf, sizeOf } from '../data/commercialConfig.js';
+import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 
 const round2 = (v) => Math.round(v * 100) / 100;
 const round10 = (v) => Math.round(v / 10) * 10;
@@ -344,11 +345,14 @@ function syncHeadcount(store) {
   store.employees = store.staff.length;
 }
 
-function chargeStaffing(state, cost) {
+function chargeStaffing(state, cost, label = 'Contratação/treinamento', now = Date.now()) {
   state.stats.money = round2(Math.max(0, state.stats.money - cost));
   if (state.economy) {
     state.economy.totalStaffing = round2((state.economy.totalStaffing ?? 0) + cost);
   }
+  recordFinanceEvent(state, {
+    category: 'contratacoes', label, amount: -cost, now,
+  });
 }
 
 /**
@@ -385,7 +389,7 @@ export function validateHire(state, storeId, candidateId) {
       message: `${def.name} já tem o máximo de ${role.plural.toLowerCase()} (${roleLimitFor(def, role)}).`,
     };
   }
-  if (state.stats.money < candidate.hireCost) {
+  if (spendableMoney(state) < candidate.hireCost) {
     return {
       ok: false, reason: 'sem-saldo',
       message: `Saldo insuficiente para contratar ${candidate.name}.`,
@@ -405,7 +409,7 @@ export function hireCandidate(state, storeId, candidateId, now = Date.now()) {
     `func-${seq}`, candidate.name, candidate.role, candidate.level,
     { managerId: candidate.managerId, specialty: candidate.specialty, hiredAt: now },
   );
-  chargeStaffing(state, candidate.hireCost);
+  chargeStaffing(state, candidate.hireCost, `Contratação de ${candidate.name} (${validation.def.name})`, now);
   store.staff.push(employee);
   syncHeadcount(store);
   state.nextStaffSeq = seq + 1;
@@ -441,10 +445,10 @@ export function upgradeEmployee(state, storeId, employeeId) {
   if (cost === null) {
     return { ok: false, reason: 'nivel-maximo', message: `${employee.name} já está no nível máximo (${STAFF_CONFIG.progression.maxLevel}).` };
   }
-  if (state.stats.money < cost) {
+  if (spendableMoney(state) < cost) {
     return { ok: false, reason: 'sem-saldo', message: `Saldo insuficiente para evoluir ${employee.name}.` };
   }
-  chargeStaffing(state, cost);
+  chargeStaffing(state, cost, `Treinamento de ${employee.name} (${def.name})`);
   employee.level += 1;
   if (employee.role === 'gerente' && employee.managerId) {
     state.managerLevels = { ...(state.managerLevels ?? {}), [employee.managerId]: employee.level };

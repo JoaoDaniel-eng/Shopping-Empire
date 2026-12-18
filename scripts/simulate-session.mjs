@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Régua de balanceamento: sessão típica simulada (ver
 // src/systems/sessionSimulation.js). Uso:
-//   node scripts/simulate-session.mjs [--minutes=30240] [--json]
+//   node scripts/simulate-session.mjs [--minutes=30240] [--loan=medio] [--json]
 import { simulateSession } from '../src/systems/sessionSimulation.js';
 
 const args = process.argv.slice(2);
 const minutesArg = args.find((a) => a.startsWith('--minutes='));
 const maxMinutes = minutesArg ? Number(minutesArg.split('=')[1]) : 60 * 24 * 21;
-const result = simulateSession({ maxMinutes });
+const loanArg = args.find((a) => a.startsWith('--loan='));
+const loanTier = loanArg ? loanArg.split('=')[1] : null;
+const result = simulateSession({ maxMinutes, loanTier });
 
 if (args.includes('--json')) {
   const { state, ...rest } = result;
@@ -33,6 +35,15 @@ if (args.includes('--json')) {
     + `${result.maxIdleMoney.minute} min `
     + `(~${result.maxIdleMoney.minutesOfProfit} min de lucro)`,
   );
+  if (result.loan) {
+    console.log(
+      `Empréstimo ${result.loan.tierId}: principal R$ ${result.loan.principal} · `
+      + `custo total R$ ${result.loan.totalDue} (juros R$ ${result.loan.interestAmount}) · `
+      + `${result.loan.installments}x R$ ${result.loan.installmentAmount} · `
+      + `pagas ${result.loan.installmentsPaid} · atrasadas ${result.loan.installmentsLate} · `
+      + `dívida restante R$ ${result.loan.debtRemaining}`,
+    );
+  }
   console.log(`Decisões: ${result.decisions.length}`);
   for (const decision of result.decisions.slice(0, 40)) {
     console.log(

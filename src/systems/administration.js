@@ -24,6 +24,7 @@ import {
   departmentManagerById, departmentRoleById, departmentUpgradeById,
   managersForDepartment,
 } from '../data/administrationConfig.js';
+import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 
 const CFG = ADMINISTRATION_CONFIG;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -101,7 +102,7 @@ function structuralMetrics(state) {
     storeEmployees,
     mallLevel: int(state?.stats?.mallLevel, 1, 99, 1),
     reputation: reputationScoreOf(state),
-    money: finite(state?.stats?.money),
+    money: spendableMoney(state),
   };
 }
 
@@ -668,13 +669,14 @@ function ensureAdministration(state, now = Date.now()) {
   return state.administration;
 }
 
-function charge(state, cost) {
+function charge(state, cost, label = 'Administração do shopping', category = 'contratacoes') {
   state.stats.money = round2(Math.max(0, finite(state.stats.money) - cost));
   if (state.economy) {
     state.economy.totalAdministration = round2(
       finite(state.economy.totalAdministration) + cost,
     );
   }
+  recordFinanceEvent(state, { category, label, amount: -cost });
 }
 
 function fail(reason, message, extra = {}) {
@@ -831,11 +833,11 @@ export function hireDepartmentStaff(state, departmentId, roleId, now = Date.now(
   if (dept.headcount >= dept.vacancy) return fail('sem-vaga', `${def.name} está com todas as vagas preenchidas.`);
   if (row.count >= row.cap) return fail('limite-cargo', `Limite de ${roleDef.plural.toLowerCase()} atingido neste tamanho de shopping.`);
   const cost = discountedHireCost(state, roleDef.hireCost, report.effects);
-  if (finite(state.stats.money) < cost) {
-    return fail('sem-saldo', `Saldo insuficiente para contratar: faltam R$ ${Math.ceil(cost - state.stats.money).toLocaleString('pt-BR')}.`, { cost });
+  if (spendableMoney(state) < cost) {
+    return fail('sem-saldo', `Saldo insuficiente para contratar: faltam R$ ${Math.ceil(cost - spendableMoney(state)).toLocaleString('pt-BR')}.`, { cost });
   }
   const before = dept.efficiency;
-  charge(state, cost);
+  charge(state, cost, `Contratação no departamento ${def.name}`);
   const deptState = state.administration.departments[departmentId];
   deptState.staff[roleId] = finite(deptState.staff[roleId]) + 1;
   state.administration.stats.departmentHires += 1;
@@ -882,7 +884,7 @@ export function hireDepartmentManager(state, managerId, now = Date.now()) {
   if (employedElsewhere) return fail('ja-contratado', `${candidate.name} já comanda outro departamento.`);
   if (dept.manager?.id === managerId) return fail('ja-contratado', `${candidate.name} já comanda ${def.name}.`);
   const cost = discountedHireCost(state, candidate.hireCost, report.effects);
-  if (finite(state.stats.money) < cost) {
+  if (spendableMoney(state) < cost) {
     return fail('sem-saldo', `Saldo insuficiente para contratar ${candidate.name}.`, { cost });
   }
   const deptState = state.administration.departments[candidate.departmentId];
@@ -890,7 +892,7 @@ export function hireDepartmentManager(state, managerId, now = Date.now()) {
   if (replaced) {
     state.administration.managerLevels[replaced.id] = replaced.level;
   }
-  charge(state, cost);
+  charge(state, cost, `Contratação de gestor: ${candidate.name}`);
   const level = int(Math.max(
     candidate.level,
     finite(state.administration.managerLevels[managerId]),
@@ -919,8 +921,8 @@ export function upgradeDepartmentManager(state, departmentId, now = Date.now()) 
   if (!dept.manager) return fail('sem-gestor', `${def.name} está sem gestor para evoluir.`);
   const cost = dept.manager.upgradeCost;
   if (cost === null) return fail('nivel-maximo', `${dept.manager.name} já está no nível máximo.`);
-  if (finite(state.stats.money) < cost) return fail('sem-saldo', 'Saldo insuficiente para evoluir o gestor.', { cost });
-  charge(state, cost);
+  if (spendableMoney(state) < cost) return fail('sem-saldo', 'Saldo insuficiente para evoluir o gestor.', { cost });
+  charge(state, cost, `Treinamento do gestor ${dept.manager.name} (${def.name})`);
   const deptState = state.administration.departments[departmentId];
   deptState.managerLevel = dept.manager.level + 1;
   state.administration.managerLevels[dept.manager.id] = deptState.managerLevel;
@@ -959,10 +961,10 @@ export function buyDepartmentUpgrade(state, departmentId, upgradeId, now = Date.
   if (!dept.activated) return fail('bloqueado', `${def.name} ainda não foi desbloqueado.`);
   const row = dept.upgrades.find((u) => u.id === upgradeId);
   if (row.nextCost === null) return fail('nivel-maximo', `${upgradeDef.name} já está no nível máximo.`);
-  if (finite(state.stats.money) < row.nextCost) {
+  if (spendableMoney(state) < row.nextCost) {
     return fail('sem-saldo', `Saldo insuficiente para ${upgradeDef.name}.`, { cost: row.nextCost });
   }
-  charge(state, row.nextCost);
+  charge(state, row.nextCost, `Melhoria de departamento: ${upgradeDef.name}`, 'melhorias');
   const deptState = state.administration.departments[departmentId];
   deptState.upgrades[upgradeId] = row.level + 1;
   state.administration.stats.upgradesBought += 1;
@@ -980,8 +982,8 @@ export function resolveAdministrationProblem(state, problemId, now = Date.now(),
   if (index < 0) return fail('inexistente', 'Problema não encontrado (talvez a equipe já tenha resolvido).');
   const problem = state.administration.problems[index];
   const cost = Math.round(problem.resolveCost * finite(options.costFactor, 1) / 10) * 10;
-  if (finite(state.stats.money) < cost) return fail('sem-saldo', 'Saldo insuficiente para resolver agora.', { cost });
-  charge(state, cost);
+  if (spendableMoney(state) < cost) return fail('sem-saldo', 'Saldo insuficiente para resolver agora.', { cost });
+  charge(state, cost, 'Resolução de problema operacional', 'operacional');
   state.administration.problems.splice(index, 1);
   state.administration.stats.problemsResolved += 1;
   const deptState = state.administration.departments[problem.departmentId];
@@ -1055,7 +1057,7 @@ export function runAdministrationAutomation(state, now = Date.now(), options = {
       && report.effects.preventiveMaintenanceUnlocked
       && dept.problem) {
       const discounted = Math.round(dept.problem.resolveCost * 0.7 / 10) * 10;
-      if (discounted <= budget - deptSpent && finite(state.stats.money) >= discounted) {
+      if (discounted <= budget - deptSpent && spendableMoney(state) >= discounted) {
         const result = resolveAdministrationProblem(state, dept.problem.id, now, { costFactor: 0.7 });
         if (result.ok) {
           deptSpent += result.cost;
@@ -1079,7 +1081,7 @@ export function runAdministrationAutomation(state, now = Date.now(), options = {
         .sort((a, b) => b.value - a.value);
       const chosen = candidates.find((candidate) => (
         deptSpent + candidate.cost <= budget
-        && finite(state.stats.money) >= candidate.cost
+        && spendableMoney(state) >= candidate.cost
       ));
       if (!chosen) break;
       const result = hireDepartmentStaff(state, dept.id, chosen.row.id, now);

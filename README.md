@@ -6,7 +6,7 @@ mecânicas de *Idle Bank Tycoon*, *Idle Supermarket Tycoon* e *Idle Theme
 Park Tycoon*, com apresentação caprichada no espírito de *Township* (sem
 copiar nenhum elemento protegido — tudo aqui é original).
 
-**Estado atual: Etapa 18 — expansão comercial, marcas fictícias, contratos e lojas âncora (sobre o polimento e a Etapa 17).**
+**Estado atual: Etapa 19 — sistema financeiro avançado, empréstimos, investimentos e controle de despesas (sobre a Etapa 18).**
 Sobre a fundação (01), a construção (02), a economia (03), a equipe
 individual (05), as melhorias/progressão (06), a expansão do mapa (07) e
 as missões/conquistas (08), o shopping agora tem **reputação 0–100**
@@ -25,8 +25,8 @@ infraestrutura) e **avaliação individual de cada loja** (0–100, com
 estrelas) aparecem nos painéis, com dicas do que melhorar geradas dos
 dados reais ("fila no Burger da Praça…"). Seguem valendo as **22 missões
 principais**, **3 diárias** (agora também de satisfação/reputação e de
-contrato quando há oportunidade), **81 conquistas permanentes** (categorias Reputação, Ganhos offline,
-Decoração, Infraestrutura, Arquitetura e andares, Entretenimento, Administração, Marketing, Qualidade operacional e Marcas, contratos e âncoras) e a **recompensa em dinheiro por nível do shopping**. Recompensas são dinheiro (livro-caixa) + XP bônus
+contrato quando há oportunidade), **87 conquistas permanentes** (categorias Reputação, Ganhos offline,
+Decoração, Infraestrutura, Arquitetura e andares, Entretenimento, Administração, Marketing, Qualidade operacional, Marcas/contratos/âncoras e Finanças e crédito) e a **recompensa em dinheiro por nível do shopping**. Recompensas são dinheiro (livro-caixa) + XP bônus
 que entra de verdade no nível do shopping — sem moeda nova — e cada uma
 resgata **uma única vez**. A conquista de liberar todo o mapa coloca um
 **troféu dourado na praça central**. O mapa cresce em
@@ -426,6 +426,68 @@ de ritmo inicial segue travada em teste). Draw calls nas mesmas vistas do
 polimento (qualidade alta): entrada **2.446** e visão geral **1.552** —
 sem regressão (polimento: 2.684/1.632).
 
+## Etapa 19 — Finanças avançadas, empréstimos e investimentos
+
+Tocar no saldo abre a **central financeira** com 8 abas — **Visão geral,
+Receitas, Despesas, Relatórios, Histórico, Empréstimos, Investimentos e
+Reservas** — na identidade do jogo, legível e clicável no celular durante
+os ticks (o painel não remonta a cada tick e nunca apaga um formulário
+em edição). Tudo nasce dos sistemas econômicos reais: saldo total/livre/
+reservado, receita por minuto e por hora, despesas operacionais, lucro
+líquido, receita por estabelecimento, gastos com funcionários,
+manutenção, marketing e infraestrutura, e receitas de estacionamento e
+entretenimento — cada real contado uma vez no mesmo livro-caixa.
+
+O **histórico de movimentações** registra eventos discretos (construções,
+melhorias, contratações, marketing, empréstimos, parcelas, recompensas…)
+e agrega a operação contínua em **baldes por minuto de jogo**
+(vendas/aluguel/estacionamento/atrações/salários/manutenção/operacional),
+com filtro por categoria e período, teto de registros e **arquivamento**
+em baldes por hora e totais por categoria — sem registros infinitos no
+save. **Relatórios** por período (10 min, 1 h, desde o início) mostram
+receita bruta, despesas, lucro, margem, gráfico receita × despesas,
+comparação com o período anterior, evolução do patrimônio e
+rentabilidade por loja e por setor, só com dados registrados. Save
+antigo começa o histórico na migração, com a data dita na interface —
+nenhum passado inventado.
+
+**Empréstimos** em 3 portes (pequeno/médio/grande = 25%/55%/90% do
+limite), com limite calculado do desempenho real (lucro/min, receita/min,
+nível e reputação) e juros pelo desempenho/saúde: no shopping inicial,
+limite de **R$ 9.800** e ofertas de R$ 2.400 (8× R$ 314, juros totais
+4,8%), R$ 5.300 (12× R$ 477, 8%) e R$ 8.700 (16× R$ 609, 12%) — parcela a
+cada **15 min de jogo**, custo total sempre maior que o principal.
+Parcelas debitam automaticamente no vencimento com aviso; dá para
+**antecipar** e **quitar** sem nunca pagar duas vezes. Atraso tem multa
+de 2% + mora de 0,5% a cada 10 min com teto de 10% da parcela, bloqueia
+novo crédito temporariamente e **nunca fecha lojas nem gera falência** —
+desafio estratégico, não punição. Simulação de sessão (90 min, bot com
+decisões a cada 5 min): os marcos são os mesmos com e sem o empréstimo
+grande (2ª loja aos 6 min, 3ª aos 11 min), mas com ele o caixa aos
+90 min fica em R$ 26.467 contra R$ 18.921 sem — fôlego para decidir
+antes, com R$ 6.090 de dívida restante, 6 parcelas pagas sem atraso e
+R$ 1.044 de juros no custo total. Crédito dá fôlego, não é dinheiro
+grátis.
+
+**Investimentos** são oportunidades reais calculadas do estado (ampliar a
+melhor loja, construir a de melhor payback, infraestrutura de
+estacionamento, campanha, setor/andar, arquitetura), com custo,
+benefício projetado pela mesma economia, prazo de retorno e atalho para
+a tela existente — sem bônus paralelo; investimentos feitos ficam
+registrados. **Reservas** com objetivo e progresso separam dinheiro do
+saldo gastável: nenhuma compra do jogador gasta o guardado sem retirar;
+parcelas e despesas obrigatórias podem entrar na reserva se o saldo
+cair, sempre registrado, e o saldo nunca fica negativo. A **saúde
+financeira** (Excelente/Estável/Atenção/Crítico) nasce de margem,
+comprometimento com parcelas, cobertura de caixa e de reserva e dívida,
+com fatores visíveis e recomendações acionáveis com atalho. São **87
+conquistas** (novas de finanças) + diárias de guardar na reserva e pagar
+parcela quando elegíveis, e o guia aponta parcela atrasada/vencendo.
+Save **v19** guarda empréstimos, parcelas, saldo devedor, histórico,
+investimentos e reservas, com migração sem perda e saneamento contra
+duplicação/negativos.
+
+
 ## Jogar agora
 
 Abra **`shopping-empire.html`** (arquivo único na raiz) em qualquer navegador
@@ -465,8 +527,9 @@ de computador ou celular — não precisa de servidor nem de internet.
   ativo e a câmera; cadeado abre custo/requisitos; botão abaixo abre o
   painel de arquitetura (andares, circulação e melhorias)
 - **Botão de mira** (topo): visão geral do complexo desbloqueado
-- **Toque no saldo** (canto superior): painel financeiro do shopping
-  inteiro, atualizado ao vivo — incluindo a seção de ganhos offline com
+- **Toque no saldo** (canto superior): central financeira com abas de
+  visão geral, receitas, despesas, relatórios, histórico, empréstimos,
+  investimentos e reservas — incluindo a seção de ganhos offline com
   eficiência atual, estimativas e as melhorias de teto/eficiência
 
 Você começa com R$ 25.000 e o Café Aurora aberto, já lucrando cerca de
@@ -501,7 +564,7 @@ shopping-empire/
 ├── src/
 │   ├── main.js            # fiação: estado → sistemas → cena → câmera → HUD
 │   ├── data/              # catalog + economy/staff/upgrades/expansion/missions/reputation/decoration/parking/floors/entertainment/administrationConfig
-│   ├── state/gameState.js # estado versionado (v18) + migração + autosave
+│   ├── state/gameState.js # estado versionado (v19) + migração + autosave
 │   ├── systems/           # construction + economy + staff + upgrades + progression + expansion + missions + reputation + offline + decoration + parking + floors + entertainment + administration
 │   ├── camera/            # câmera isométrica (matemática pura + gestos)
 │   ├── scene/             # mundo 3D: materiais, props, lojas, visitantes, equipe
@@ -509,6 +572,8 @@ shopping-empire/
 │   └── styles.css         # visual da interface
 ├── tests/                 # testes da lógica pura
 ├── scripts/verify-etapa18.mjs # verificação headless da expansão comercial
+├── scripts/verify-etapa19.mjs # verificação headless das finanças avançadas
+├── scripts/verify-deploy.mjs  # verificação do deploy em produção
 ├── scripts/screenshot.mjs # verificação visual automatizada
 ├── screenshots/           # capturas da verificação
 └── docs/ARQUITETURA.md    # camadas e plano das próximas fases
@@ -518,7 +583,7 @@ Detalhes em [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
 ## Deploy e save na nuvem (2026-12-18)
 
-- **Produção**: Render plano gratuito (Virginia) + Neon Postgres gratuito
+- **Produção**: https://shopping-empire.onrender.com — Render plano gratuito (Virginia) + Neon Postgres gratuito
   (us-east-1), custo R$ 0. O servidor dorme quando fica ocioso: a primeira
   visita do dia pode demorar dezenas de segundos para acordar.
 - **Servidor**: `server/index.js` (Node, só `pg` de dependência) serve o

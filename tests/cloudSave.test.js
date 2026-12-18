@@ -34,7 +34,7 @@ test('fluxo completo: registrar, enviar, baixar, apagar', async () => {
   const missing = await fetch(`${base}/api/cloud/save`, { headers: { 'x-player-code': code } });
   assert.equal(missing.status, 404);
 
-  const save = { version: 18, money: 12345, updatedAt: 1700000000000 };
+  const save = { version: 19, money: 12345, updatedAt: 1700000000000 };
   const put = await fetch(`${base}/api/cloud/save`, {
     method: 'PUT',
     headers: { 'x-player-code': code, 'Content-Type': 'application/json' },
@@ -46,7 +46,7 @@ test('fluxo completo: registrar, enviar, baixar, apagar', async () => {
   assert.equal(got.status, 200);
   const record = await got.json();
   assert.equal(record.save.money, 12345);
-  assert.equal(record.saveVersion, 18);
+  assert.equal(record.saveVersion, 19);
   assert.equal(record.clientUpdatedAt, 1700000000000);
 
   const del = await fetch(`${base}/api/cloud/save`, {

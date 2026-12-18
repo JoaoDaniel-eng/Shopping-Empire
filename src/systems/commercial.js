@@ -29,6 +29,7 @@ import {
 } from '../data/commercialConfig.js';
 import { sectorById } from '../data/expansionConfig.js';
 import { floorLabel } from '../data/floorsConfig.js';
+import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -439,7 +440,7 @@ export function signContract(state, storeId, optionId, now = Date.now()) {
     return { ok: false, reason: 'contrato-invalido', message: 'Opção de contrato desconhecida.' };
   }
   const fee = contractInstallationFee(state, def, optionId, instance);
-  if ((state.stats.money ?? 0) < fee) {
+  if (spendableMoney(state) < fee) {
     return {
       ok: false, reason: 'sem-saldo',
       message: `Saldo insuficiente para a instalação do contrato (${option.name}).`,
@@ -450,6 +451,13 @@ export function signContract(state, storeId, optionId, now = Date.now()) {
   state.stats.money = round2(state.stats.money - fee);
   if (state.economy) {
     state.economy.totalContractFees = round2((state.economy.totalContractFees ?? 0) + fee);
+  }
+  if (fee > 0) {
+    recordFinanceEvent(state, {
+      category: 'construcao',
+      label: `${renewing ? 'Renovação' : 'Instalação'} de contrato: ${def.name} (${option.name})`,
+      amount: -fee, now, investment: true,
+    });
   }
   instance.contract = makeContract(
     state, def, optionId, fee, now, (instance.contract?.renewals ?? 0) + (renewing ? 1 : 0),

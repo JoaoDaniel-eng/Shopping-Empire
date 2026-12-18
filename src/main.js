@@ -111,6 +111,12 @@ import {
   compareSaves, fetchCloudSave, formatSaveDate, getCloudCode, normalizeCode,
   pushCloudSave, registerCloudCode, setCloudCode, CLOUD_SYNC_KEY,
 } from './systems/cloudSave.js';
+import {
+  closeReserve, createReserve, depositReserve, financeCenterReport,
+  payNextInstallmentEarly, settleLoan, syncFinance, takeLoan,
+  withdrawReserve,
+} from './systems/finance.js';
+import { spendableMoney } from './systems/financeCore.js';
 import { createWorld } from './scene/world.js';
 import { createVisitors } from './scene/visitors.js';
 import { createStaffFigures } from './scene/staffFigures.js';
@@ -499,6 +505,8 @@ function afterOfflineReturn(result) {
 /** Coleta a recompensa offline pendente (uma única vez). */
 function collectOfflineAction() {
   const result = collectOfflineEarnings(state);
+  // Parcelas que venceram na ausência debitam do ganho coletado (Etapa 19).
+  if (result.ok) syncFinance(state);
   if (!result.ok) {
     hud.hideOfflineReturn();
     hud.showToast('Nenhuma recompensa offline esperando — nada foi creditado de novo.', { error: true });
@@ -646,7 +654,7 @@ function commercialDetails(instance) {
         ...option,
         discountPercent: improvement.discountPercent,
         improvementReasons: improvement.reasons,
-        canAfford: state.stats.money >= option.fee,
+        canAfford: spendableMoney(state) >= option.fee,
         actionLabel: fx.active || fx.expired
           ? 'Renovar com esta opção' : 'Assinar contrato',
         projection: {
@@ -681,8 +689,8 @@ function signContractAction(storeId, optionId) {
   return result;
 }
 
-/** Relatório completo para o painel financeiro (números de economy.js). */
-function financeReport() {
+/** Relatório completo da central financeira (economy.js + finance.js). */
+function financeReport(options = {}) {
   const report = computeEconomy(state);
   const popularity = popularityFor(state);
   const trafficWithoutPopularity = popularity.trafficFactor > 0
@@ -709,7 +717,93 @@ function financeReport() {
     attractionSharePercent: report.totals.attractionSharePercent,
     reputationScore: state.stats.reputation,
     reputationCategory: categoryForScore(state.stats.reputation).label,
+    // Etapa 19: central financeira completa (saúde, crédito, relatórios,
+    // histórico, investimentos e reservas) dos mesmos números reais.
+    center: financeCenterReport(state, {
+      report,
+      periodId: options.periodId ?? '60min',
+      historyCategory: options.historyCategory ?? 'todas',
+      historyPeriodId: options.historyPeriodId ?? 'tudo',
+      includeOpportunities: !options.tab || options.tab === 'investimentos',
+    }),
   };
+}
+
+/** Ações da central financeira (Etapa 19): empréstimo/reserva com toast. */
+function financeAction(action, payload = {}) {
+  accrueEconomy(state);
+  let result = null;
+  let successText = '';
+  if (action === 'take-loan') {
+    result = takeLoan(state, payload.tierId);
+    if (result.ok) {
+      successText = `Empréstimo contratado: +${formatMoney(result.loan.principal)} no caixa. `
+        + `${result.loan.installments} parcelas de ${formatMoney(result.loan.installmentAmount)} a cada 15 min de jogo `
+        + `(custo total ${formatMoney(result.loan.totalDue)}).`;
+    }
+  } else if (action === 'pay-next') {
+    result = payNextInstallmentEarly(state, payload.loanId);
+    if (result.ok) {
+      successText = result.settled
+        ? 'Última parcela paga: empréstimo quitado!'
+        : `Parcela paga: −${formatMoney(result.paid)}. Restam ${formatMoney(result.remaining)} de dívida.`;
+    }
+  } else if (action === 'settle-loan') {
+    result = settleLoan(state, payload.loanId);
+    if (result.ok) successText = `Empréstimo quitado por ${formatMoney(result.paid)}. Shopping sem essa dívida!`;
+  } else if (action === 'create-reserve') {
+    result = createReserve(state, {
+      name: payload.name, goal: payload.goal, deposit: payload.deposit,
+    });
+    if (result.ok) {
+      successText = `Reserva "${result.reserve.name}" criada com objetivo de ${formatMoney(result.reserve.goal)}`
+        + (result.reserve.amount > 0 ? ` e ${formatMoney(result.reserve.amount)} já guardados.` : '.');
+    }
+  } else if (action === 'deposit-reserve') {
+    result = depositReserve(state, payload.reserveId, payload.amount);
+    if (result.ok) {
+      successText = result.goalReached
+        ? `Objetivo da reserva "${result.reserve.name}" alcançado!`
+        : `Guardado ${formatMoney(result.deposited)} na reserva "${result.reserve.name}".`;
+    }
+  } else if (action === 'withdraw-reserve') {
+    result = withdrawReserve(state, payload.reserveId, payload.amount);
+    if (result.ok) successText = `Retirado ${formatMoney(result.withdrawn)} da reserva para o saldo livre.`;
+  } else if (action === 'close-reserve') {
+    result = closeReserve(state, payload.reserveId);
+    if (result.ok) {
+      successText = result.returned > 0
+        ? `Reserva encerrada: ${formatMoney(result.returned)} voltaram ao saldo livre.`
+        : 'Reserva encerrada.';
+    }
+  }
+  if (!result) return null;
+  refreshEconomyHud();
+  hud.updateFinancePanel();
+  // Re-render imediato mesmo com confirmação pendente limpa na HUD.
+  if (hud.isFinanceOpen()) hud.openFinancePanel(hud.financeTab());
+  saveNow();
+  hud.showToast(result.ok ? successText : result.message, {
+    error: !result.ok, ms: 5600, priority: true,
+  });
+  syncMissions({ announce: true });
+  syncGuidance();
+  return result;
+}
+
+/** Atalhos da central financeira para as telas existentes. */
+function financeRoute(route) {
+  const financeTabs = ['visao', 'receitas', 'despesas', 'relatorios', 'historico',
+    'emprestimos', 'investimentos', 'reservas'];
+  if (financeTabs.includes(route)) {
+    hud.openFinancePanel(route);
+    return;
+  }
+  if (route === 'infraestrutura') {
+    hud.openInfrastructurePanel();
+    return;
+  }
+  guidanceRoute(route);
 }
 
 /** Relatório completo do painel de reputação (Prompt 09). */
@@ -1380,7 +1474,7 @@ function staffReport(storeId = null) {
         : role.uniform,
       initials: initialsOf(employee.name),
       upgradeCost,
-      canUpgrade: upgradeCost !== null && state.stats.money >= upgradeCost,
+      canUpgrade: upgradeCost !== null && spendableMoney(state) >= upgradeCost,
       upgradeDeltaPerMin: upgradeProjection?.storeNetDeltaPerMin ?? 0,
       fireDeltaPerMin: fireProjection.storeNetDeltaPerMin,
     };
@@ -1695,9 +1789,9 @@ function storeUpgradesReport(storeId = selectedStoreId) {
     nextLevel = {
       level: instance.level + 1,
       cost,
-      canAfford: state.stats.money >= cost,
-      missing: Math.max(0, cost - state.stats.money),
-      affordPercent: Math.min(1, state.stats.money / cost),
+      canAfford: spendableMoney(state) >= cost,
+      missing: Math.max(0, cost - spendableMoney(state)),
+      affordPercent: Math.min(1, spendableMoney(state) / cost),
       benefits: nextLevelBenefits(def, instance.level + 1),
       projectedNetPerMin: projection.afterNetPerMin,
       projectedSalesPerMin: projection.afterStore?.salesPerMin ?? 0,
@@ -2293,7 +2387,7 @@ function confirmDecorationPlacement() {
   const effects = decorationEffects(state);
   // Continua no modo de posicionar o mesmo objeto (se ainda der), como nos
   // jogos de construção: o ponto atual fica ocupado e a prévia pede outro.
-  const stillAffordable = state.stats.money >= result.def.price
+  const stillAffordable = spendableMoney(state) >= result.def.price
     && placedDecorations(state).length < DECORATION_CONFIG.maxPlaced;
   if (!stillAffordable) {
     decorationPlacement = null;
@@ -2389,7 +2483,7 @@ function contractChoiceFor(typeId) {
         ...option,
         discountPercent: 0,
         improvementReasons: [],
-        canAfford: state.stats.money >= def.cost + option.fee,
+        canAfford: spendableMoney(state) >= def.cost + option.fee,
         actionLabel: 'Assinar e posicionar',
         projection: {
           netPerMin: estimate?.netPerMin ?? 0,
@@ -2836,7 +2930,7 @@ function syncGuidance({ announce = false } = {}) {
     construir: candidates.filter((candidate) => candidate.kind === 'atracao'
       && candidate.unlocked
       && !builtTypes.has(candidate.id.replace('atracao:', ''))
-      && state.stats.money >= (storeDefById(candidate.id.replace('atracao:', ''))?.cost ?? Infinity)).length,
+      && spendableMoney(state) >= (storeDefById(candidate.id.replace('atracao:', ''))?.cost ?? Infinity)).length,
     expansao: candidates.filter((candidate) => candidate.available && !candidate.unlocked).length,
   });
   if (announce) {
@@ -3009,6 +3103,8 @@ const hud = createHud(document.getElementById('hud'), {
   onFloorAction: floorAction,
   onBuyArchitecture: buyArchitectureAction,
   getFinanceReport: financeReport,
+  onFinanceAction: financeAction,
+  onFinanceRoute: financeRoute,
   getInfrastructureReport: infrastructureReport,
   onBuyParkingUpgrade: buyParkingUpgradeAction,
   onSetParkingPrice: setParkingPriceAction,
@@ -3256,6 +3352,18 @@ function economyTick() {
   if (document.hidden) return null;
   touchOfflinePresence(state);
   const result = accrueEconomy(state);
+  // Etapa 19: parcelas vencidas debitam automaticamente (ou atrasam com
+  // mora limitada); avisos só quando algo real acontece.
+  const financeSync = syncFinance(state);
+  for (const notice of financeSync.notices) {
+    hud.showToast(notice.text, {
+      error: notice.kind === 'parcela-atrasada', ms: 6200, priority: true,
+    });
+  }
+  if (financeSync.changed) {
+    saveNow();
+    syncGuidance();
+  }
   syncProgression();
   for (const perStore of result.perStore) {
     rewardAccumulators.set(
@@ -3399,7 +3507,7 @@ function screenPosition(x, y, z) {
 }
 
 window.__SHOPPING_EMPIRE__ = {
-  version: '0.18.0-etapa18',
+  version: '0.19.0-etapa19',
   guidanceReport: () => syncGuidance(),
   restartTutorial: () => { restartTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
   skipTutorial: () => { skipTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
@@ -3473,7 +3581,9 @@ window.__SHOPPING_EMPIRE__ = {
     return afterOfflineReturn(prepareOfflineAbsence(state, now - ms, now, 'teste'));
   },
   economyReport: financeReport,
-  openFinance: () => hud.openFinancePanel(),
+  openFinance: (tab = null) => hud.openFinancePanel(tab),
+  financeAction,
+  financeReport: (options) => financeReport(options),
   openStaff: (storeId = null) => hud.openStaffPanel(storeId),
   openUpgrades: () => hud.openUpgradesPanel(),
   openMall: () => hud.openMallPanel(),
@@ -3669,6 +3779,23 @@ window.__SHOPPING_EMPIRE__ = {
   snapshot: () => ({
     camera: cameraControl.snapshot(),
     money: state.stats.money,
+    finance: {
+      spendable: spendableMoney(state),
+      loans: (state.finance?.loans ?? []).map((loan) => ({
+        id: loan.id, tierId: loan.tierId, principal: loan.principal,
+        totalDue: loan.totalDue, paidInstallments: loan.paidInstallments,
+        installments: loan.installments, overdue: Boolean(loan.overdueSince),
+      })),
+      reserves: (state.finance?.reserves ?? []).map((reserve) => ({
+        id: reserve.id, name: reserve.name, goal: reserve.goal,
+        amount: reserve.amount,
+      })),
+      events: state.finance?.events?.length ?? 0,
+      buckets: state.finance?.buckets?.length ?? 0,
+      stats: state.finance?.stats ?? null,
+      tab: hud.financeTab(),
+      panelOpen: hud.isFinanceOpen(),
+    },
     stores: state.stores.map((s) => ({ ...s })),
     freeLots: freeLots(state, activeFloor).map((l) => l.id),
     activeFloor,

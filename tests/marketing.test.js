@@ -332,7 +332,7 @@ test('migração v14 sem custo retroativo e saneamento de ação adulterada/expi
   delete raw.marketing;
   const migrated = sanitizeState(raw, NOW);
   assert.equal(migrated.version, SAVE_VERSION);
-  assert.equal(SAVE_VERSION, 18);
+  assert.equal(SAVE_VERSION, 19);
   assert.deepEqual(migrated.marketing.activeCampaigns, []);
   assert.equal(migrated.economy.totalMarketingCosts ?? 0, 0);
 
