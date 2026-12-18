@@ -40,8 +40,10 @@ export const BUCKET = Object.freeze({
   discreteIn: 8, // entradas discretas do período (empréstimo, recompensa…)
   discreteOut: 9, // saídas discretas (construção, parcela, marketing…)
   moneyEnd: 10, // saldo ao fim do último registro do balde
+  mobilityRevenue: 11, // tarifas/concessões de mobilidade (Etapa 23)
+  mobilityCost: 12, // operação de ônibus/manutenção viária (Etapa 23)
 });
-export const BUCKET_LENGTH = 11;
+export const BUCKET_LENGTH = 13;
 
 const emptyBucket = (minute) => {
   const bucket = new Array(BUCKET_LENGTH).fill(0);
@@ -50,9 +52,10 @@ const emptyBucket = (minute) => {
 };
 
 export function bucketTotals(bucket) {
-  const revenue = bucket[BUCKET.sales] + bucket[BUCKET.rent] + bucket[BUCKET.parking];
+  const revenue = bucket[BUCKET.sales] + bucket[BUCKET.rent] + bucket[BUCKET.parking]
+    + (bucket[BUCKET.mobilityRevenue] ?? 0);
   const expenses = bucket[BUCKET.salaries] + bucket[BUCKET.maintenance]
-    + bucket[BUCKET.operational];
+    + bucket[BUCKET.operational] + (bucket[BUCKET.mobilityCost] ?? 0);
   return {
     revenue: round2(revenue),
     expenses: round2(expenses),
@@ -245,6 +248,8 @@ export function recordContinuous(state, startMs, endMs, parts, moneyEnd) {
     archived[BUCKET.salaries] = finite(parts.salaries) * share;
     archived[BUCKET.maintenance] = finite(parts.maintenance) * share;
     archived[BUCKET.operational] = finite(parts.operational) * share;
+    archived[BUCKET.mobilityRevenue] = finite(parts.mobilityRevenue) * share;
+    archived[BUCKET.mobilityCost] = finite(parts.mobilityCost) * share;
     mergeInto(finance.archive.operation, archived);
     finance.archive.operationFrom = finance.archive.operationFrom === null
       ? startMs : Math.min(finance.archive.operationFrom, startMs);
@@ -270,6 +275,12 @@ export function recordContinuous(state, startMs, endMs, parts, moneyEnd) {
     );
     bucket[BUCKET.operational] = round2(
       bucket[BUCKET.operational] + finite(parts.operational) * share,
+    );
+    bucket[BUCKET.mobilityRevenue] = round2(
+      bucket[BUCKET.mobilityRevenue] + finite(parts.mobilityRevenue) * share,
+    );
+    bucket[BUCKET.mobilityCost] = round2(
+      bucket[BUCKET.mobilityCost] + finite(parts.mobilityCost) * share,
     );
     if (Number.isFinite(moneyEnd)) bucket[BUCKET.moneyEnd] = round2(moneyEnd);
     cursor = minuteEnd;
@@ -345,7 +356,8 @@ export function recordFinanceEvent(state, {
 // ── Saneamento/migração ─────────────────────────────────────────────────────
 
 function sanitizeBucket(raw) {
-  if (!Array.isArray(raw) || raw.length < BUCKET_LENGTH) return null;
+  // Balde de save anterior (11 campos) ganha os campos novos zerados.
+  if (!Array.isArray(raw) || raw.length < 2) return null;
   const bucket = emptyBucket(Math.round(finite(raw[BUCKET.minute])));
   if (!(bucket[BUCKET.minute] > 0)) return null;
   for (let i = 1; i < BUCKET_LENGTH; i++) {

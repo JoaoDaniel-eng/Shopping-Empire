@@ -68,6 +68,7 @@ import {
   processDeliveries, syncAutoRestock,
 } from './inventory.js';
 import { INVENTORY_CONFIG } from '../data/productsConfig.js';
+import { mobilityReport, processMobility } from './mobility.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -106,6 +107,9 @@ export function createLedger(now = Date.now()) {
     totalLoanPayments: 0, // parcelas/quitações pagas (Etapa 19)
     totalLoanInterest: 0, // parte de juros dentro dos pagamentos (Etapa 19)
     totalSupplyCosts: 0, // abastecimento de estoque pago a fornecedores (Etapa 20)
+    totalMobilityRevenue: 0, // tarifas/concessões de mobilidade (Etapa 23)
+    totalMobilityCosts: 0, // operação de ônibus/manutenção viária (Etapa 23)
+    totalMobilityInvestment: 0, // pontos/linhas/vias comprados (Etapa 23)
     lastAccrualAt: now, // marco do último crédito (tempo real)
     lastSeenAt: now, // último instante com o jogador presente (offline)
   };
@@ -113,9 +117,10 @@ export function createLedger(now = Date.now()) {
 
 /** Totais derivados do livro-caixa (sempre consistentes entre si). */
 export function ledgerTotals(ledger) {
-  const totalRevenue = ledger.totalSales + ledger.totalRent + (ledger.totalParkingRevenue ?? 0);
+  const totalRevenue = ledger.totalSales + ledger.totalRent + (ledger.totalParkingRevenue ?? 0)
+    + (ledger.totalMobilityRevenue ?? 0);
   const totalExpenses = ledger.totalSalaries + ledger.totalMaintenance + ledger.totalOperational
-    + (ledger.totalSupplyCosts ?? 0);
+    + (ledger.totalSupplyCosts ?? 0) + (ledger.totalMobilityCosts ?? 0);
   return {
     totalSales: ledger.totalSales,
     totalRent: ledger.totalRent,
@@ -151,6 +156,9 @@ export function ledgerTotals(ledger) {
     totalLoanPayments: ledger.totalLoanPayments ?? 0,
     totalLoanInterest: ledger.totalLoanInterest ?? 0,
     totalSupplyCosts: ledger.totalSupplyCosts ?? 0,
+    totalMobilityRevenue: ledger.totalMobilityRevenue ?? 0,
+    totalMobilityCosts: ledger.totalMobilityCosts ?? 0,
+    totalMobilityInvestment: ledger.totalMobilityInvestment ?? 0,
     // Lucro operacional acumulado (receita − despesas do dia a dia).
     // Construção é investimento e aparece separada; saldo ≈ inicial +
     // lucro operacional − construção (numa partida nova, exato).
@@ -238,15 +246,33 @@ export function customerFlowReport(state, config = ECONOMY_CONFIG, now = economy
   applyFactor('qualidade', 'Limpeza, segurança e conservação',
     operationsEffects(state).trafficFactor, 'teto −3%/+2%');
   const demandPerMin = flow;
-  const parking = parkingReport(state, demandPerMin);
-  const parkingDelta = demandPerMin * (parking.trafficFactor - 1);
+  // Mobilidade urbana (Etapa 23): o mesmo fluxo repartido por meio de
+  // transporte. Acesso (ônibus/táxi/bike/vias) atrai quem não tem carro;
+  // congestionamento freia com teto; o estacionamento só recebe a demanda
+  // de quem vem de carro/moto — ninguém é contado duas vezes.
+  const mobility = mobilityReport(state, demandPerMin, now);
+  flow += add('mobilidade', 'Transporte e acesso (ônibus, táxi, bike)',
+    demandPerMin * mobility.accessBonus,
+    mobility.accessBonus > 0
+      ? `repartição: ${mobility.modes.map((m) => `${m.label} ${m.sharePercent}%`).join(' · ')}`
+      : 'sem transporte construído ainda — veja o painel de Mobilidade');
+  flow += add('transito', 'Trânsito no entorno',
+    -demandPerMin * mobility.congestionPenalty,
+    mobility.congestionPenalty > 0
+      ? `${mobility.congestion.status} (${mobility.congestion.loadPercent}% da capacidade das vias${mobility.congestion.peak.isPeak ? ', horário de pico' : ''})`
+      : 'trânsito livre');
+  const parkingDemandInput = flow * mobility.parkingDemandFactor;
+  const parking = parkingReport(state, parkingDemandInput);
+  const parkingDelta = flow * (parking.trafficFactor - 1);
   add('estacionamento', 'Estacionamento e acesso', parkingDelta,
     parking.trafficFactor >= 1 ? 'vagas folgadas' : 'estacionamento apertado');
   return {
     parts,
     basePerMin: round2(parts.slice(0, 4).reduce((sum, part) => sum + part.value, 0)),
     demandPerMin: round2(demandPerMin),
-    totalPerMin: round2(demandPerMin + parkingDelta),
+    totalPerMin: round2(flow + parkingDelta),
+    mobility,
+    parkingDemandInput: round2(parkingDemandInput),
     parkingFactor: parking.trafficFactor,
     marketingFactor: marketing.trafficFactor,
     beautyScore: decor.beauty.score,
@@ -268,9 +294,7 @@ export function demandTrafficPerMin(state, config = ECONOMY_CONFIG, now = econom
  * reduz um pouco — um fator entre vários, com tetos claros.
  */
 export function footTrafficPerMin(state, config = ECONOMY_CONFIG, now = economyNow(state)) {
-  const demand = demandTrafficPerMin(state, config, now);
-  if (demand <= 0) return 0;
-  return demand * parkingReport(state, demand).trafficFactor;
+  return customerFlowReport(state, config, now).totalPerMin;
 }
 
 /** Produtividade da loja conforme a equipe em relação à equipe base. */
@@ -288,8 +312,9 @@ export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(
   const instances = (state.stores ?? []).filter((s) => storeDefById(s.typeId));
   const flowReport = customerFlowReport(state, config, now);
   const demandTraffic = flowReport.demandPerMin;
-  const parking = parkingReport(state, demandTraffic);
-  const traffic = demandTraffic * parking.trafficFactor;
+  const parking = parkingReport(state, flowReport.parkingDemandInput ?? demandTraffic);
+  const traffic = flowReport.totalPerMin;
+  const mobility = flowReport.mobility ?? mobilityReport(state, demandTraffic, now);
   const circulation = circulationReport(state, traffic);
   const architecture = architectureEffects(state);
   const administration = administrationEffects(state);
@@ -595,16 +620,22 @@ export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(
     genericOperationalPerMin: genericOperationalTotal,
     departmentOperatingPerMin: administration.operatingPerMin,
     administrationPerMin: administrationTotal,
-    expensesPerMin: sum('expensesPerMin') + administrationTotal + qualityTotal,
+    expensesPerMin: sum('expensesPerMin') + administrationTotal + qualityTotal
+      + (instances.length ? mobility.costPerMin : 0),
     // Etapa 12: receita do estacionamento pago entra no bruto/líquido do
     // shopping como linha própria (complementar às lojas).
     parkingPerMin: parking.revenuePerMin,
+    mobilityRevenuePerMin: instances.length ? mobility.revenuePerMin : 0,
+    mobilityCostPerMin: instances.length ? mobility.costPerMin : 0,
+    mobilityNetPerMin: instances.length ? mobility.netPerMin : 0,
     cogsPerMin: sum('cogsPerMin'),
     storesNetPerMin: sum('netPerMin'),
-    netPerMin: sum('netPerMin') + parking.revenuePerMin - administrationTotal - qualityTotal,
-    cashNetPerMin: sum('cashNetPerMin') + parking.revenuePerMin - administrationTotal - qualityTotal,
+    netPerMin: sum('netPerMin') + parking.revenuePerMin
+      + (instances.length ? mobility.netPerMin : 0) - administrationTotal - qualityTotal,
+    cashNetPerMin: sum('cashNetPerMin') + parking.revenuePerMin
+      + (instances.length ? mobility.netPerMin : 0) - administrationTotal - qualityTotal,
   };
-  totals.grossPerMin += parking.revenuePerMin;
+  totals.grossPerMin += parking.revenuePerMin + totals.mobilityRevenuePerMin;
   // Etapa 14: ingressos das atrações são parte das vendas — a participação
   // é reportada para o equilíbrio atração × loja ficar visível.
   const attractionStores = stores.filter((s) => s.isAttraction);
@@ -633,7 +664,7 @@ export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(
       : 75);
 
   return {
-    footTrafficPerMin: traffic, demandTrafficPerMin: demandTraffic, parking,
+    footTrafficPerMin: traffic, demandTrafficPerMin: demandTraffic, parking, mobility,
     customerFlow: {
       ...flowReport,
       servedPerMin: round2(totals.customersPerMin),
@@ -767,6 +798,7 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     elapsedMs: 0, sales: 0, rent: 0, parking: 0, gross: 0, expenses: 0, net: 0,
     customersServed: 0, netPerMin: 0, perStore: [], supplyCost: 0,
     deliveries: 0, autoOrders: 0, lostRevenue: 0, unitsSold: 0,
+    mobilityRevenue: 0, mobilityCost: 0,
   };
   if (!ledger || !Number.isFinite(now)) return zero;
   if (!Number.isFinite(ledger.lastAccrualAt)) {
@@ -794,6 +826,7 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     qualityOperations: 0, attractionRevenue: 0, attractionVisitors: 0,
     customersServed: 0, supplyCost: 0, deliveries: 0, autoOrders: 0,
     lostRevenue: 0, unitsSold: 0, administration: 0,
+    mobilityRevenue: 0, mobilityCost: 0,
   };
   const perStoreMap = new Map();
   let report = null;
@@ -830,7 +863,8 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     }
     const stepRent = t.rentPerMin * stepMinutes;
     const stepParking = (t.parkingPerMin ?? 0) * stepMinutes;
-    const stepGross = stepSales + stepRent + stepParking;
+    const stepMobilityRevenue = (t.mobilityRevenuePerMin ?? 0) * stepMinutes;
+    const stepGross = stepSales + stepRent + stepParking + stepMobilityRevenue;
     const plannedExpenses = t.expensesPerMin * stepMinutes;
     const available = Math.max(0, state.stats.money) + stepGross;
     const stepExpenses = Math.min(plannedExpenses, available);
@@ -843,6 +877,9 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     agg.sales += stepSales;
     agg.rent += stepRent;
     agg.parking += stepParking;
+    agg.mobilityRevenue += stepMobilityRevenue;
+    agg.mobilityCost += (t.mobilityCostPerMin ?? 0) * stepMinutes * expenseScale;
+    processMobility(state, report.mobility, stepMinutes);
     agg.expenses += stepExpenses;
     agg.salaries += t.salariesPerMin * stepMinutes * expenseScale;
     agg.maintenance += t.maintenancePerMin * stepMinutes * expenseScale;
@@ -873,12 +910,16 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     processCareer(state, stepMinutes, stepEndMs, activity);
   }
   const t = report.totals;
-  const gross = agg.sales + agg.rent + agg.parking;
+  const gross = agg.sales + agg.rent + agg.parking + agg.mobilityRevenue;
   const net = gross - agg.expenses - agg.supplyCost;
 
   ledger.totalSales = round2(ledger.totalSales + agg.sales);
   ledger.totalRent = round2(ledger.totalRent + agg.rent);
   ledger.totalParkingRevenue = round2((ledger.totalParkingRevenue ?? 0) + agg.parking);
+  ledger.totalMobilityRevenue = round2(
+    (ledger.totalMobilityRevenue ?? 0) + agg.mobilityRevenue);
+  ledger.totalMobilityCosts = round2(
+    (ledger.totalMobilityCosts ?? 0) + agg.mobilityCost);
   ledger.totalAttractionRevenue = round2(
     (ledger.totalAttractionRevenue ?? 0) + agg.attractionRevenue,
   );
@@ -908,6 +949,8 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     salaries: agg.salaries,
     maintenance: agg.maintenance,
     operational: agg.operational,
+    mobilityRevenue: agg.mobilityRevenue,
+    mobilityCost: agg.mobilityCost,
   }, state.stats.money);
   drawReserveForObligations(state);
   ledger.lastAccrualAt = now;
@@ -955,6 +998,8 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     sales: agg.sales,
     rent: agg.rent,
     parking: agg.parking,
+    mobilityRevenue: agg.mobilityRevenue,
+    mobilityCost: agg.mobilityCost,
     gross,
     expenses: agg.expenses,
     supplyCost: round2(agg.supplyCost),

@@ -256,6 +256,10 @@ export function calculateOfflineEarnings(state, fromMs, toMs, report = null) {
     // Ingressos das atrações (Etapa 14): parte das vendas, proporcional.
     attractionRevenue: round2(Math.max(0, t.attractionRevenuePerMin ?? 0) * minutes * scale),
     attractionVisitors: round2(Math.max(0, t.attractionVisitorsPerMin ?? 0) * minutes * scale),
+    // Mobilidade (Etapa 23): já dentro do líquido; componentes proporcionais.
+    mobilityRevenue: round2(Math.max(0, t.mobilityRevenuePerMin ?? 0) * minutes * scale),
+    mobilityCost: round2(Math.max(0, t.mobilityCostPerMin ?? 0) * minutes * scale),
+    busPassengers: round2(Math.max(0, econ.mobility?.modePerMin?.onibus ?? 0) * minutes * scale),
   };
 }
 
@@ -286,6 +290,9 @@ function pendingFromCalculation(calc, source, now) {
     customersServed: calc.customersServed,
     attractionRevenue: calc.attractionRevenue ?? 0,
     attractionVisitors: calc.attractionVisitors ?? 0,
+    mobilityRevenue: calc.mobilityRevenue ?? 0,
+    mobilityCost: calc.mobilityCost ?? 0,
+    busPassengers: calc.busPassengers ?? 0,
     supplyCost: calc.supplyCost ?? 0,
     lostRevenue: calc.lostRevenue ?? 0,
     unitsSold: calc.unitsSold ?? 0,
@@ -319,6 +326,12 @@ export function collectOfflineEarnings(state, now = Date.now()) {
   // Etapa 21: equipe ganha XP e conclui treinamento na ausência, limitado
   // ao tempo contado × eficiência (teto 12h) — uma vez, na coleta.
   processCareer(state, Math.min(720, (pending.countedMs / 60000) * (pending.efficiency ?? 0.5)), now);
+  // Passageiros de ônibus da ausência contam uma vez, na coleta.
+  if (state.mobility?.stats && pending.busPassengers > 0) {
+    state.mobility.stats.busPassengers = round2(Math.min(
+      1e12, (state.mobility.stats.busPassengers ?? 0) + pending.busPassengers,
+    ));
+  }
 
   state.stats.money = round2(Math.max(0, state.stats.money + pending.net));
   recordFinanceEvent(state, {
@@ -344,6 +357,12 @@ export function collectOfflineEarnings(state, now = Date.now()) {
     );
     ledger.totalAttractionRevenue = round2(
       (ledger.totalAttractionRevenue ?? 0) + (pending.attractionRevenue ?? 0),
+    );
+    ledger.totalMobilityRevenue = round2(
+      (ledger.totalMobilityRevenue ?? 0) + (pending.mobilityRevenue ?? 0),
+    );
+    ledger.totalMobilityCosts = round2(
+      (ledger.totalMobilityCosts ?? 0) + (pending.mobilityCost ?? 0),
     );
     ledger.totalOfflineEarnings = round2(
       (ledger.totalOfflineEarnings ?? 0) + pending.net,
@@ -617,6 +636,9 @@ export function sanitizeOfflineState(state, raw, now = Date.now(), report = null
     // Ingressos das atrações (Etapa 14): parte das vendas, proporcional.
     attractionRevenue: round2(Math.max(0, t.attractionRevenuePerMin ?? 0) * minutes * scale),
     attractionVisitors: round2(Math.max(0, t.attractionVisitorsPerMin ?? 0) * minutes * scale),
+        mobilityRevenue: round2(Math.max(0, t.mobilityRevenuePerMin ?? 0) * minutes * scale),
+        mobilityCost: round2(Math.max(0, t.mobilityCostPerMin ?? 0) * minutes * scale),
+        busPassengers: round2(Math.max(0, econ.mobility?.modePerMin?.onibus ?? 0) * minutes * scale),
         supplyCost: clamp(round2(rawPending.supplyCost ?? 0), 0, 1e12),
         lostRevenue: clamp(round2(rawPending.lostRevenue ?? 0), 0, 1e12),
         unitsSold: clamp(round2(rawPending.unitsSold ?? 0), 0, 1e12),

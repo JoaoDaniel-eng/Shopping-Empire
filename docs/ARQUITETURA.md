@@ -1292,3 +1292,60 @@ escala de porte em grupo interno não regrediram o LOD.
   desktop/mobile: gente variada/famílias, funcionários, entregadores,
   tipos de veículo, LOD na visão geral, draw calls/FPS, zero console;
   capturas `screenshots/etapa22-fase2-*.png`).
+
+
+### Etapa 23 — Mobilidade urbana e transporte de visitantes
+
+- **Config** (`src/data/mobilityConfig.js`): 6 meios com pesos-base
+  (carro 62, táxi 8, moto 8, bicicleta 4, a pé 18, ônibus 0), bônus de
+  acesso com teto +12% (ônibus +6, táxi/app +2,5, alternativas +2,5,
+  vias +2), capacidade viária base 16 un/min +1,5/setor, congestionamento
+  acima de 80% de carga com teto −7%, pico em ciclo determinístico de
+  240 min (janelas 50–85 e 170–205, fator 1,3/0,7), tarifa R$ 1,10,
+  custos operacionais por porte, 6 pontos estratégicos, 3 portes de
+  ônibus (18/30/48), 4 linhas, 10 trilhas compráveis (táxi, aplicativo,
+  bicicletário, motos, calçadas, vias, nova entrada, rotatória,
+  sinalização, faixa de ônibus).
+- **Sistema** (`src/systems/mobility.js`): `mobilityReport(state,
+  demandPerMin, now)` reparte a demanda por water-filling respeitando a
+  capacidade real de cada meio (frota de ônibus = ônibus×lugares÷ciclo;
+  táxi/app, moto, bicicleta e a pé com tetos por infraestrutura; carro é
+  a válvula), calcula bônus de acesso, congestionamento, receita/custo/
+  líquido, satisfação (teto +4/−2), eficiência, aguardando por ponto e
+  `parkingDemandFactor` (carro+moto relativos à base 0,668).
+  `buyMobility` cobra uma vez pelo saldo gastável, registra evento
+  financeiro `mobilidade` e investimento; `processMobility` acumula
+  visitantes por meio e passageiros por linha uma vez.
+- **Economia**: `customerFlowReport` soma as parcelas visíveis
+  `mobilidade` (+) e `transito` (−) à conta aberta; a demanda de vagas
+  usa o fluxo pós-mobilidade × `parkingDemandFactor`. `computeEconomy`/
+  `accrueEconomy` incluem receita/custo de mobilidade uma vez no
+  livro-caixa (`totalMobilityRevenue/Costs/Investment`); finanças ganham
+  categoria e buckets 11/12 (`BUCKET_LENGTH` 13, buckets antigos de 11
+  campos são completados com zero). Satisfação (reputação) soma o bônus
+  de acesso com teto; offline proporcional dentro dos tetos, passageiros
+  creditados uma vez na coleta. Missões: métricas `busPassengers`,
+  `mobilityStops/Lines/Upgrades/Efficiency`, `alternativeVisitors`;
+  6 conquistas + diária `onibus-facil`; descoberta no objetivo guiado.
+- **Cena** (`src/scene/mobilityLayer.js`): infraestrutura estática
+  fundida (pontos detalhados por nível, área de táxi, bicicletário com
+  bicicletas, área de motos, calçadas/faixas/rampas, faixa extra,
+  faixa de ônibus, semáforos, nova entrada, rotatória) reconstruída só
+  quando a assinatura muda; pools com limite — até 12 ônibus das linhas
+  (rota pelos pontos, parada de 3,2s com embarque/desembarque de
+  visitantes low-poly da Etapa 22), 6 táxis na área exclusiva, 5
+  ciclistas, 4 motociclistas, 24 aguardando nos pontos, 20 passageiros
+  caminhando; LOD distante esconde figuras. Tocar num ponto/área abre o
+  painel. Painel em `hud.js` (botão **Transporte**), atualização por
+  assinatura sem desanexar botões durante ticks.
+- **Save v22**: `state.mobility` (pontos, linhas/frota/passageiros,
+  trilhas, estatísticas); migração de v21 sem nada construído; saneamento
+  limita níveis/frota e remove linha sem os pontos do trajeto.
+- **Verificação**: `tests/mobility.test.js` (11 testes: base inalterada,
+  ponto/linha, capacidade da frota, táxi/alternativos, congestionamento
+  com teto e alívio, finanças uma vez, recusas sem cobrar, save v22/
+  migração/saneamento, offline, métricas/conta aberta, custo do cálculo)
+  + `scripts/verify-etapa23.mjs` (headless desktop/mobile: compras pela
+  interface, ônibus parando/trocando passageiros, aguardando, táxi/bike/
+  moto, repartição, draw calls, persistência, zero console; capturas
+  `screenshots/etapa23-*.png`).

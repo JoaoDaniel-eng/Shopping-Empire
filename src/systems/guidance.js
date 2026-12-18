@@ -344,6 +344,21 @@ export function unlockCandidates(state) {
     notice: 'Qualidade operacional: distribua limpeza e segurança por área em Funcionários → Administração → Qualidade.',
   });
 
+  // Mobilidade urbana (Etapa 23): descoberta quando já há movimento para
+  // um ponto de ônibus fazer sentido (2 estabelecimentos).
+  candidates.push({
+    id: 'sistema:mobilidade',
+    kind: 'sistema',
+    title: 'Mobilidade urbana',
+    description: 'Pontos e linhas de ônibus, táxi, bicicleta e vias no entorno.',
+    route: 'mobilidade',
+    unlocked: stores >= 2,
+    available: stores >= 2,
+    progress: clamp(stores / 2, 0, 1),
+    progressLabel: `lojas ${stores}/2`,
+    notice: 'Mobilidade urbana: construa pontos e linhas de ônibus para atrair quem não tem carro — toque no indicador de visitantes.',
+  });
+
   for (const def of STORE_CATALOG) {
     if (!attractionMetaOf(def.id)) continue;
     const unlocked = attractionUnlocked(state, def);

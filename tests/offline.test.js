@@ -274,7 +274,7 @@ test('migração v8 → v14: sem ganho retroativo pelo tempo anterior', () => {
   raw.updatedAt = 0;
   const now = 7 * 24 * HOUR;
   const loaded = sanitizeState(raw, now);
-  assert.equal(loaded.version, 21);
+  assert.equal(loaded.version, 22);
   assert.equal(loaded.offline.lastAccessAt, now);
   assert.equal(loaded.offline.pending, null);
   assert.equal(loaded.offline.capLevel, 0);

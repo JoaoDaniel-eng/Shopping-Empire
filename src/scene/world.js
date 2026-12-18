@@ -49,6 +49,7 @@ import { createEvolutionKit, evolutionSignature } from './evolution.js';
 import { createDecorationModel } from './decorationModels.js';
 import { mergeStaticGroup } from './mergeStatic.js';
 import { createParkingLayer } from './parkingLayer.js';
+import { createMobilityLayer } from './mobilityLayer.js';
 import { createInventoryDisplay, displayFillBucket } from './inventoryDisplay.js';
 import { brandOf, sizeOf } from '../data/commercialConfig.js';
 
@@ -871,6 +872,9 @@ export function createWorld() {
   // circulando/estacionando nas vagas demarcadas.
   const parkingLayer = createParkingLayer();
   world.add(parkingLayer.group);
+  // Mobilidade urbana (Etapa 23): pontos/linhas/táxi/bike/moto/vias.
+  const mobilityLayer = createMobilityLayer();
+  world.add(mobilityLayer.group);
   // Shopping fechado/andares/circulação vertical (Etapa 13).
   const architectureLayer = createArchitectureLayer();
   world.add(architectureLayer.group);
@@ -1285,6 +1289,7 @@ export function createWorld() {
     }
     // Áreas de estacionamento: tocar abre o painel de infraestrutura.
     objects.push(...parkingLayer.hitMeshes());
+    objects.push(...mobilityLayer.hitMeshes());
     return objects;
   }
 
@@ -1629,6 +1634,7 @@ export function createWorld() {
       farLod = Boolean(far);
       applyStoreLod();
       parkingLayer.vehicles.setPerformanceProfile(farLod);
+      mobilityLayer.setPerformanceProfile(farLod);
     },
     get farLod() { return farLod; },
     performanceState() {
@@ -1739,8 +1745,11 @@ export function createWorld() {
     setParkingOccupancy: (status) => parkingLayer.setOccupancy(status),
     parkingState: () => parkingLayer.state(),
     parkingVehicles: parkingLayer.vehicles,
+    setMobility: (scenario) => mobilityLayer.setScenario(scenario),
+    mobilityState: () => mobilityLayer.state(),
     update(t, dt, elevatorSpeed = 1) {
       parkingLayer.update(t, dt);
+      mobilityLayer.update(t, dt);
       architectureLayer.update(t, dt, elevatorSpeed);
       fountain.update(t);
       if (missionTrophy.group.visible) {

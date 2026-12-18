@@ -24,7 +24,7 @@ import {
   computeEconomy, estimateCandidate, ledgerTotals, projectStoreChange,
 } from './economy.js';
 import {
-  BUCKET, bucketTotals, drawReserveForObligations, ensureFinanceState,
+  BUCKET, BUCKET_LENGTH, bucketTotals, drawReserveForObligations, ensureFinanceState,
   recordFinanceEvent, reservedTotal, spendableMoney,
 } from './financeCore.js';
 import { effectiveMallLevel } from './progression.js';
@@ -768,9 +768,9 @@ function bucketsInRange(state, fromMs, toMs) {
 }
 
 function sumBuckets(rows) {
-  const total = new Array(11).fill(0);
+  const total = new Array(BUCKET_LENGTH).fill(0);
   for (const { bucket } of rows) {
-    for (let i = 1; i < 11; i++) {
+    for (let i = 1; i < total.length; i++) {
       if (i === BUCKET.moneyEnd) {
         if (bucket[i] > 0) total[i] = bucket[i];
       } else total[i] += bucket[i];
@@ -794,7 +794,7 @@ export function periodReport(state, periodId = '60min', now = Date.now()) {
   const total = sumBuckets(rows);
   if (period.minutes === null) {
     const archived = finance.archive.operation;
-    for (let i = 1; i < 11; i++) {
+    for (let i = 1; i < BUCKET_LENGTH; i++) {
       if (i !== BUCKET.moneyEnd) total[i] += finite(archived[i]);
     }
   }
@@ -808,6 +808,8 @@ export function periodReport(state, periodId = '60min', now = Date.now()) {
     salaries: round2(total[BUCKET.salaries]),
     maintenance: round2(total[BUCKET.maintenance]),
     operational: round2(total[BUCKET.operational]),
+    mobilityRevenue: round2(total[BUCKET.mobilityRevenue] ?? 0),
+    mobilityCost: round2(total[BUCKET.mobilityCost] ?? 0),
     discreteIn: totals.discreteIn,
     discreteOut: totals.discreteOut,
     revenue: totals.revenue,
@@ -880,6 +882,7 @@ export function financeHistory(state, {
     salarios: (b) => -b[BUCKET.salaries],
     manutencao: (b) => -b[BUCKET.maintenance],
     operacional: (b) => -b[BUCKET.operational],
+    mobilidade: (b) => (b[BUCKET.mobilityRevenue] ?? 0) - (b[BUCKET.mobilityCost] ?? 0),
   };
   const wanted = category === 'todas'
     ? Object.keys(operationCategories)
@@ -890,8 +893,8 @@ export function financeHistory(state, {
     const blocks = new Map();
     for (const { bucket, start } of bucketsInRange(state, fromMs, now + 1)) {
       const key = Math.floor(start / blockMs) * blockMs;
-      const row = blocks.get(key) ?? new Array(11).fill(0);
-      for (let i = 1; i < 11; i++) {
+      const row = blocks.get(key) ?? new Array(bucket.length).fill(0);
+      for (let i = 1; i < bucket.length; i++) {
         if (i !== BUCKET.moneyEnd) row[i] += bucket[i];
       }
       blocks.set(key, row);

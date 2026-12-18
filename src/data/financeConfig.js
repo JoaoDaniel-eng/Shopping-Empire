@@ -15,6 +15,7 @@ export const FINANCE_CATEGORIES = Object.freeze([
   Object.freeze({ id: 'receitas', label: 'Receitas das lojas' }),
   Object.freeze({ id: 'atracoes', label: 'Atrações e entretenimento' }),
   Object.freeze({ id: 'estacionamento', label: 'Estacionamento' }),
+  Object.freeze({ id: 'mobilidade', label: 'Mobilidade e transporte' }),
   Object.freeze({ id: 'salarios', label: 'Salários' }),
   Object.freeze({ id: 'manutencao', label: 'Manutenção' }),
   Object.freeze({ id: 'operacional', label: 'Custos operacionais' }),

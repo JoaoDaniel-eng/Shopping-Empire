@@ -2044,3 +2044,28 @@ body { background: #a8dcf0; color: var(--ink); }
 .career-details { flex: 1 1 100%; width: 100%; min-width: 0; }
 .career-details .staff-btn { white-space: normal; }
 .career-training-label select { width: 100%; }
+
+/* Mobilidade urbana (Etapa 23) */
+.panel-mobility { border-color: #9fd4c8; }
+.mobility-modes { display: grid; gap: 7px; margin: 8px 0 4px; }
+.mobility-mode {
+  display: grid; grid-template-columns: minmax(128px, 1fr) 1.4fr auto;
+  align-items: center; gap: 10px; font-size: 13.5px;
+}
+.mobility-mode-label { display: flex; align-items: center; gap: 7px; font-weight: 700; }
+.mobility-mode-label svg { width: 20px; height: 20px; flex: none; }
+.mobility-mode-bar {
+  display: block; height: 12px; border-radius: 999px;
+  background: rgba(74, 52, 40, 0.12); overflow: hidden;
+}
+.mobility-mode-bar i { display: block; height: 100%; border-radius: 999px; transition: width 0.4s; }
+.mobility-line-dot {
+  display: inline-block; width: 12px; height: 12px; border-radius: 50%;
+  margin-right: 7px; vertical-align: -1px;
+}
+@media (max-width: 640px) {
+  .mobility-mode { grid-template-columns: minmax(104px, 1fr) 1fr auto; font-size: 12.5px; }
+}
+.panel-mobility .panel-head { flex-wrap: wrap; }
+.panel-mobility .panel-head > div { flex: 1 1 180px; min-width: 0; }
+.panel-mobility .mobility-mode { grid-template-columns: minmax(118px, 1fr) 1.1fr auto; }

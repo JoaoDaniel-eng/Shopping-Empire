@@ -316,6 +316,18 @@ export function metricValue(state, metric, report = null) {
     }
     case 'customerFlowPerMin':
       return Math.round(report?.customerFlow?.totalPerMin ?? report?.footTrafficPerMin ?? 0);
+    // Etapa 23: mobilidade derivada do estado/estatísticas reais.
+    case 'busPassengers': return Math.floor(state.mobility?.stats?.busPassengers ?? 0);
+    case 'mobilityStops':
+      return Object.values(state.mobility?.stops ?? {}).filter((n) => n > 0).length;
+    case 'mobilityLines': return Object.keys(state.mobility?.lines ?? {}).length;
+    case 'mobilityUpgrades': return state.mobility?.stats?.purchases ?? 0;
+    case 'mobilityEfficiency': return report?.mobility?.efficiency ?? 0;
+    case 'alternativeVisitors': return Math.floor(
+      (state.mobility?.stats?.bikeVisitors ?? 0)
+      + (state.mobility?.stats?.motoVisitors ?? 0)
+      + (state.mobility?.stats?.walkVisitors ?? 0),
+    );
     default: return stats[metric] ?? 0;
   }
 }
@@ -577,6 +589,8 @@ export function dailyEligibility(state, report = null) {
     // Etapa 19: diária de reserva com saldo livre; de parcela só com
     // empréstimo ativo (nunca pedir o impossível).
     reservePossible: spendableMoney(state) >= 500,
+    // Etapa 23: diária de passageiros só com linha de ônibus operando.
+    busLineActive: Object.keys(state.mobility?.lines ?? {}).length > 0,
     activeLoan: (state.finance?.loans?.length ?? 0) > 0,
     reputationRoom: reputationScoreOf(state) < 90
       && (state.reputation?.target ?? 0) > reputationScoreOf(state) + 2,

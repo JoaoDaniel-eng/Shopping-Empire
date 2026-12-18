@@ -238,7 +238,7 @@ test('fechar e voltar: offline vende, repõe e entrega dentro do teto', () => {
 });
 
 test('estoque e pedidos preservados no save v20; save antigo migra abastecido', () => {
-  assert.equal(SAVE_VERSION, 21);
+  assert.equal(SAVE_VERSION, 22);
   const state = richState();
   const product = productsForType(storeDefById('cafeteria'))[0];
   placeOrder(state, {
@@ -248,7 +248,7 @@ test('estoque e pedidos preservados no save v20; save antigo migra abastecido', 
   setProductPrice(state, 'cafe-aurora', product.id, product.defaultPrice * 1.5, NOW);
   const raw = JSON.parse(JSON.stringify(state));
   const loaded = sanitizeState(raw, NOW + MIN);
-  assert.equal(loaded.version, 21);
+  assert.equal(loaded.version, 22);
   assert.equal(loaded.inventory.orders.length, 1, 'pedido pendente preservado');
   assert.equal(loaded.inventory.orders[0].status, 'pendente');
   approx(

@@ -44,6 +44,7 @@ import {
 import { decorationEffects } from './decoration.js';
 import { entertainmentDiversity, eventEffects } from './entertainment.js';
 import { parkingReport } from './parking.js';
+import { mobilityReport } from './mobility.js';
 import { architectureEffects, circulationReport, unlockedFloor } from './floors.js';
 import { administrationEffects } from './administration.js';
 import { operationsEffects } from './operations.js';
@@ -432,11 +433,22 @@ export function visitorSatisfaction(state, report, config = REPUTATION_CONFIG) {
     weight: 0,
     detail: `limpeza ${Math.round(quality.cleanliness)}/100 · segurança ${Math.round(quality.coverage)}/100 · conservação ${Math.round(quality.conservation)}/100${quality.occurrences ? ` · ${quality.occurrences} ocorrência(s) ativa(s)` : ''} · ${quality.satisfactionBonus >= 0 ? '+' : ''}${quality.satisfactionBonus.toLocaleString('pt-BR')} pontos de satisfação`,
   });
+  // Mobilidade urbana (Etapa 23): acesso fácil agrada, congestionamento
+  // pesa — bônus direto com teto, como estacionamento/beleza.
+  const mobility = report?.mobility
+    ?? mobilityReport(state, report?.demandTrafficPerMin ?? 0);
+  components.push({
+    id: 'mobility', label: 'Mobilidade e transporte',
+    score: mobility.efficiency, weight: 0,
+    detail: mobility.activeLines || mobility.stopsBuilt
+      ? `${mobility.activeLines} linha(s) de ônibus · ${mobility.stopsBuilt} ponto(s) · trânsito ${mobility.congestion.status} · ${mobility.satisfactionBonus >= 0 ? '+' : ''}${mobility.satisfactionBonus.toLocaleString('pt-BR')} pontos de satisfação`
+      : 'sem transporte construído · pontos de ônibus e táxi atraem quem não tem carro',
+  });
   const score = clamp(
     components.reduce((sum, c) => sum + c.score * c.weight, 0)
       + decor.satisfactionBonus + parking.satisfactionBonus
       + architecture.satisfactionBonus + entertainment.satisfactionBonus
-      + administrationBonus,
+      + administrationBonus + mobility.satisfactionBonus,
     0, 100,
   );
   return {
@@ -447,6 +459,7 @@ export function visitorSatisfaction(state, report, config = REPUTATION_CONFIG) {
     entertainment, entertainmentBonus: entertainment.satisfactionBonus,
     administration, administrationBonus,
     quality, qualityBonus: quality.satisfactionBonus,
+    mobility, mobilityBonus: mobility.satisfactionBonus,
   };
 }
 

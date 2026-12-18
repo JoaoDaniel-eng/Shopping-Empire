@@ -33,6 +33,7 @@ const ACTIONS = [
   { id: 'estoque', label: 'Estoque' },
   { id: 'missoes', label: 'Missões' },
   { id: 'expansao', label: 'Expansão' },
+  { id: 'mobilidade', label: 'Transporte' },
 ];
 
 const STATUS_LABEL = {
@@ -292,6 +293,7 @@ export function createHud(root, callbacks) {
     if (id !== 'entretenimento') panel.classList.remove('panel-entertainment');
     if (id !== 'administracao') panel.classList.remove('panel-administration');
     if (id !== 'estoque') panel.classList.remove('panel-inventory');
+    if (id !== 'mobilidade') panel.classList.remove('panel-mobility');
     panelBody.innerHTML = html;
     panel.hidden = false;
     panel.classList.remove('panel-in');
@@ -308,7 +310,7 @@ export function createHud(root, callbacks) {
     pendingSellDecorationId = null;
     openPanelId = null;
     panel.hidden = true;
-    panel.classList.remove('panel-finance', 'panel-staff', 'panel-upgrades', 'panel-expansion', 'panel-missions', 'panel-reputation', 'panel-decoration', 'panel-infra', 'panel-architecture', 'panel-entertainment', 'panel-administration', 'panel-inventory');
+    panel.classList.remove('panel-finance', 'panel-staff', 'panel-upgrades', 'panel-expansion', 'panel-missions', 'panel-reputation', 'panel-decoration', 'panel-infra', 'panel-architecture', 'panel-entertainment', 'panel-administration', 'panel-inventory', 'panel-mobility');
     storeTeamOpen = false;
     storeUpgradeOpen = false;
     pendingFireKey = null;
@@ -2934,6 +2936,167 @@ export function createHud(root, callbacks) {
     renderInfrastructurePanel({ preserveScroll: true });
   }
 
+  // ── Painel de mobilidade urbana (Etapa 23) ─────────────────────────────
+  // Repartição modal do MESMO fluxo de clientes, linhas/pontos, trânsito,
+  // custos e melhorias. A HUD só renderiza o relatório pronto
+  // (systems/mobility.js decide) e devolve intenções de compra/foco.
+  let mobilitySignature = '';
+
+  function mobilityHtml(report) {
+    const m = report.mobility;
+    const pips = (level, max) => Array.from(
+      { length: max }, (_, i) => `<i class="${i < level ? 'is-on' : ''}"></i>`,
+    ).join('');
+    const buyButton = (action, id, cost, label, disabledReason = '') => {
+      if (cost === null || cost === undefined) {
+        return '<button class="offline-buy" disabled>Nível máximo</button>';
+      }
+      if (disabledReason) {
+        return `<button class="offline-buy" data-mobility-buy="${action}:${id}" title="${disabledReason}">${label} · ${formatMoney(cost)}</button>`;
+      }
+      const afford = report.money >= cost;
+      return `<button class="offline-buy" data-mobility-buy="${action}:${id}" ${afford ? '' : 'disabled'}>${afford ? label : 'Sem saldo'} · ${formatMoney(cost)}</button>`;
+    };
+    const modeRows = m.modes.map((mode) => `
+      <div class="mobility-mode">
+        <span class="mobility-mode-label">${ICONS[mode.icon] ?? ICONS.visitors} ${mode.label}</span>
+        <span class="mobility-mode-bar"><i style="width:${Math.min(100, mode.sharePercent)}%;background:${mode.color}"></i></span>
+        <strong>${mode.perMin.toLocaleString('pt-BR')}/min · ${mode.sharePercent.toLocaleString('pt-BR')}%</strong>
+      </div>`).join('');
+    const stopCards = m.stops.map((stop) => `
+      <article class="offline-upgrade infra-track">
+        <strong>${ICONS.bus} ${stop.def.name} <small>${stop.built ? `Nv. ${stop.level}/3` : 'não construído'}</small></strong>
+        <small>${stop.def.description}</small>
+        <small class="infra-benefit">${stop.built
+          ? `Capacidade ${stop.capacity} aguardando · agora ~${stop.waiting.toLocaleString('pt-BR')} esperando`
+          : `Capacidade ${stop.capacity} aguardando · requer ${stop.requirementText}`}</small>
+        ${stop.built ? `<button class="soft-button" data-mobility-focus="${stop.def.id}">Ver no mapa</button>` : ''}
+        ${buyButton(stop.built ? 'stop-upgrade' : 'stop', stop.def.id, stop.nextCost,
+          stop.built ? 'Melhorar ponto' : 'Construir ponto',
+          stop.requirementOk ? '' : `Requer ${stop.requirementMissing.join(' e ')}`)}
+      </article>`).join('');
+    const lineCards = m.lines.map((line) => `
+      <article class="offline-upgrade infra-track">
+        <strong><i class="mobility-line-dot" style="background:${line.def.color}"></i>${line.def.name}
+          <small>${line.active ? `${line.buses} ônibus · ${line.size.label}` : 'não ativada'}</small></strong>
+        <small>${line.def.routeLabel}</small>
+        <small>${line.def.description}</small>
+        <small class="infra-benefit">${line.active
+          ? `${line.passengersPerMin.toLocaleString('pt-BR')} passageiros/min de ${line.capacityPerMin.toLocaleString('pt-BR')} de capacidade (${line.loadPercent}%) · popularidade ${line.popularity}/100 · ${line.passengersTotal.toLocaleString('pt-BR')} transportados`
+          : line.missingStops.length
+            ? `Construa antes: ${line.missingStops.join(', ')}`
+            : `Requer ${line.requirementText} · começa com 1 micro-ônibus`}</small>
+        ${line.active ? `<small>Receita ${formatMoneyPerMin(line.revenuePerMin)} · custo ${formatMoneyPerMin(line.costPerMin)}</small>` : ''}
+        ${line.active
+          ? `${buyButton('add-bus', line.def.id, line.addBusCost, 'Adicionar ônibus')}
+             ${line.nextSize ? buyButton('bus-size', line.def.id, line.nextSize.cost, `Frota ${line.nextSize.label.toLowerCase()}`) : ''}`
+          : buyButton('line', line.def.id, line.def.cost, 'Ativar linha',
+            line.requirementOk && !line.missingStops.length ? '' : 'Requisitos pendentes')}
+      </article>`).join('');
+    const groupLabel = {
+      taxi: 'Táxi e aplicativo', alternativo: 'Bicicleta, moto e pedestres',
+      vias: 'Vias e acessos',
+    };
+    const trackSections = ['taxi', 'alternativo', 'vias'].map((groupId) => `
+      <h3 class="finance-title">${groupLabel[groupId]}</h3>
+      <div class="offline-upgrades infra-tracks">
+        ${m.tracks.filter((t) => t.def.group === groupId).map((track) => `
+        <article class="offline-upgrade infra-track">
+          <strong>${track.def.label} <small>Nv. ${track.level}/${track.maxLevel}</small></strong>
+          <span class="offline-pips" aria-hidden="true">${pips(track.level, track.maxLevel)}</span>
+          <small>${track.def.description}</small>
+          <small class="infra-benefit">${track.nextCost === null
+            ? 'Melhoria completa.'
+            : `${track.def.benefit} · requer ${track.requirementText}`}</small>
+          ${buyButton('track', track.def.id, track.nextCost, 'Comprar',
+            track.requirementOk ? '' : `Requer ${track.requirementMissing.join(' e ')}`)}
+        </article>`).join('')}
+      </div>`).join('');
+    const congestion = m.congestion;
+    return `
+      <div class="panel-head">
+        <span class="panel-icon">${ICONS.mobilidade}</span>
+        <div>
+          <h2>Mobilidade urbana</h2>
+          <small class="panel-subtitle">Como os clientes chegam · saldo ${formatMoney(report.money)}</small>
+        </div>
+        <span class="panel-badge ${congestion.status.includes('congestionado') ? 'panel-badge-warn' : 'panel-badge-open'}">Eficiência ${m.efficiency}/100</span>
+      </div>
+      <h3 class="finance-title">Visitantes por meio de transporte</h3>
+      <div class="mobility-modes">${modeRows}</div>
+      ${factsList([
+        `Fluxo total entrando: ${report.flowPerMin.toLocaleString('pt-BR')} clientes/min — a repartição acima é desse mesmo fluxo, ninguém contado duas vezes.`,
+        `Acesso por transporte: +${m.accessBonusPercent.toLocaleString('pt-BR')}% de clientes (teto +12%) · satisfação de acesso ${m.satisfactionBonus >= 0 ? '+' : ''}${m.satisfactionBonus.toLocaleString('pt-BR')} pontos.`,
+        `Trânsito ${congestion.status}: ${congestion.vehicleUnits.toLocaleString('pt-BR')} unidades de veículo/min contra ${congestion.roadCapacity.toLocaleString('pt-BR')} de capacidade das vias (${congestion.loadPercent}%) · ${congestion.peak.label.toLowerCase()}${congestion.peak.isPeak ? '' : `, pico em ~${congestion.peak.nextPeakInMinutes} min`}${m.congestionPenalty > 0 ? ` · chegada freada em ${m.congestionPenaltyPercent.toLocaleString('pt-BR')}%` : ''}.`,
+        `Ônibus: ${m.busesCirculating} circulando em ${m.activeLines} linha(s) · ${m.stopsBuilt} ponto(s) · ~${m.waitingAtStops.toLocaleString('pt-BR')} aguardando · ${Math.round(m.stats.busPassengers).toLocaleString('pt-BR')} passageiros transportados no total.`,
+        `Financeiro da mobilidade: receita ${formatMoneyPerMin(m.revenuePerMin)} (tarifas e concessões) − custo ${formatMoneyPerMin(m.costPerMin)} (operação e manutenção) = ${formatMoneyPerMin(m.netPerMin)}. Complementar: quem sustenta o shopping são as lojas.`,
+        `Estacionamento agora recebe só quem vem de carro/moto: demanda de vagas ${report.parking.demandVehicles.toLocaleString('pt-BR')} veículo(s), ${report.parking.status}.`,
+      ])}
+      <h3 class="finance-title">Pontos de ônibus</h3>
+      <div class="offline-upgrades infra-tracks">${stopCards}</div>
+      <h3 class="finance-title">Linhas de ônibus</h3>
+      <div class="offline-upgrades infra-tracks">${lineCards}</div>
+      ${trackSections}
+      <p class="panel-note">Toque num ponto construído no mapa para abrir este painel. Ônibus param nos pontos, embarcam quem aguarda e desembarcam visitantes que caminham até a entrada — os mesmos clientes do fluxo.</p>`;
+  }
+
+  function bindMobilityActions() {
+    panelBody.querySelectorAll('[data-mobility-buy]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [action, id] = btn.dataset.mobilityBuy.split(':');
+        callbacks.onBuyMobility?.(action, id);
+      });
+    });
+    panelBody.querySelectorAll('[data-mobility-focus]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        callbacks.onFocusMobility?.(btn.dataset.mobilityFocus);
+      });
+    });
+  }
+
+  function mobilityPanelSignature(report) {
+    const m = report.mobility;
+    // Só estrutura/trânsito: saldo e repartição mudam a cada tick e
+    // remontar o painel desanexaria os botões no meio do clique.
+    return [
+      m.stopsBuilt, m.activeLines, m.busesCirculating,
+      m.congestion.status, m.congestion.peak.isPeak,
+      m.stops.map((stop) => stop.level).join(','),
+      m.lines.map((line) => `${line.buses}:${line.size.id}`).join(','),
+      m.tracks.map((t) => t.level).join(','),
+    ].join('|');
+  }
+
+  function renderMobilityPanel({ preserveScroll = false } = {}) {
+    const report = callbacks.getMobilityReport?.();
+    if (!report) return;
+    mobilitySignature = mobilityPanelSignature(report);
+    const scroll = preserveScroll ? panel.scrollTop : 0;
+    openPanelId = null;
+    panel.classList.add('panel-mobility');
+    showPanel('mobilidade', mobilityHtml(report));
+    bindMobilityActions();
+    panel.scrollTop = scroll;
+  }
+
+  function openMobilityPanel() {
+    closeBuildMenu({ notify: false });
+    closeDecorMenu({ notify: false });
+    if (openPanelId === 'mobilidade') {
+      closePanel();
+      return;
+    }
+    renderMobilityPanel();
+  }
+
+  function updateMobilityPanel(force = false) {
+    if (openPanelId !== 'mobilidade' || (panelButtonHover && !force)) return;
+    const report = callbacks.getMobilityReport?.();
+    if (!report) return;
+    if (mobilityPanelSignature(report) === mobilitySignature) return;
+    renderMobilityPanel({ preserveScroll: true });
+  }
+
   // ── Painel de missões e conquistas (Prompt 08) ───────────────────────────
   // Abas Principais/Diárias/Conquistas com progresso real, recompensas e
   // resgate. A HUD só renderiza o relatório pronto (missions.js decide) e
@@ -2955,6 +3118,8 @@ export function createHud(root, callbacks) {
     entretenimento: 'Entretenimento e atrações', administracao: 'Administração e departamentos',
     marketing: 'Marketing e campanhas', qualidade: 'Segurança, limpeza e manutenção',
     comercial: 'Marcas, contratos e âncoras', financas: 'Finanças e crédito',
+    estoque: 'Produtos e estoque', carreira: 'Carreira e treinamento',
+    mobilidade: 'Mobilidade e transporte',
   };
 
   function missionProgressText(entry) {
@@ -4341,6 +4506,7 @@ export function createHud(root, callbacks) {
       else if (id === 'estoque') openInventoryPanel();
       else if (id === 'missoes') openMissionsPanel();
       else if (id === 'expansao') openExpansionPanel();
+      else if (id === 'mobilidade') openMobilityPanel();
       else openInfoPanel(id);
     });
   });
@@ -4529,6 +4695,9 @@ export function createHud(root, callbacks) {
     updateExpansionPanel,
     openInfrastructurePanel,
     updateInfrastructurePanel,
+    openMobilityPanel,
+    updateMobilityPanel,
+    isMobilityOpen: () => openPanelId === 'mobilidade',
     openArchitecturePanel,
     updateArchitecturePanel,
     updateFloorSelector,

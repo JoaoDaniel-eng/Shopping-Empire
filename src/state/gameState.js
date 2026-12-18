@@ -101,6 +101,11 @@
 //   NOVA nasce com a praça vazia (sem Café Aurora pré-construído) e tutorial
 //   guiado até a primeira loja; save existente é preservado como está
 //   (inclusive o Café Aurora de quem já jogava).
+// - v22 (Etapa 23): + `mobility` (pontos/linhas de ônibus, táxi/aplicativo,
+//   bicicletários/motos/calçadas, melhorias viárias e estatísticas por meio)
+//   e `economy.totalMobilityRevenue/totalMobilityCosts/
+//   totalMobilityInvestment`. Save anterior migra sem mobilidade construída
+//   e sem custo retroativo; linha sem os pontos do trajeto não opera.
 // - v17 (polimento): + `guidance` (tutorial inicial, descobertas já vistas)
 //   e qualidade gráfica automática/baixa nas configurações. Save anterior
 //   nasce com tutorial concluído e descobertas marcadas: quem já joga não
@@ -155,11 +160,12 @@ import {
   createInventoryState, ensureAllStoreInventory, sanitizeInventoryState,
 } from '../systems/inventory.js';
 import { createCareerState, sanitizeCareerState } from '../systems/career.js';
+import { createMobilityState, sanitizeMobilityState } from '../systems/mobility.js';
 
 export { formatMoney };
 
 export const SAVE_KEY = 'shopping-empire-save';
-export const SAVE_VERSION = 21;
+export const SAVE_VERSION = 22;
 
 export function createInitialState(now = Date.now()) {
   const state = {
@@ -186,6 +192,7 @@ export function createInitialState(now = Date.now()) {
     finance: createFinanceState(now), // finanças avançadas (Etapa 19)
     inventory: createInventoryState(), // produtos/estoque (Etapa 20)
     career: createCareerState(), // evolução profissional (Etapa 21)
+    mobility: createMobilityState(), // mobilidade urbana (Etapa 23)
     offline: createOfflineState(now), // ganhos offline (Prompt 10)
     createdAt: now,
     updatedAt: now,
@@ -310,6 +317,7 @@ export function sanitizeLedger(rawLedger, stores, rawState, now = Date.now()) {
       'totalAdministration', 'totalMarketingCosts', 'totalMarketingRevenue',
       'totalOperationalQualityCosts', 'totalOperationalQualityOperations', 'totalContractFees',
       'totalLoanReceived', 'totalLoanPayments', 'totalLoanInterest', 'totalSupplyCosts',
+      'totalMobilityRevenue', 'totalMobilityCosts', 'totalMobilityInvestment',
     ]) {
       const value = total(rawLedger[key]);
       if (value !== null) ledger[key] = value;
@@ -501,6 +509,12 @@ export function sanitizeState(raw, now = Date.now()) {
   sanitizeCareerState(
     base,
     isFiniteNumber(raw.version) && raw.version >= 21 ? raw.career : null,
+  );
+  // Mobilidade urbana (Etapa 23): só save v22 traz o bloco; save anterior
+  // migra sem pontos/linhas/vias e sem custo retroativo.
+  sanitizeMobilityState(
+    base,
+    isFiniteNumber(raw.version) && raw.version >= 22 ? raw.mobility : null,
   );
   if (isFiniteNumber(raw.createdAt)) base.createdAt = raw.createdAt;
   base.updatedAt = now;

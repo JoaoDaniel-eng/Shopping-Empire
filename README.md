@@ -6,7 +6,7 @@ mecânicas de *Idle Bank Tycoon*, *Idle Supermarket Tycoon* e *Idle Theme
 Park Tycoon*, com apresentação caprichada no espírito de *Township* (sem
 copiar nenhum elemento protegido — tudo aqui é original).
 
-**Estado atual: Etapa 22 — identidade visual low-poly de personagens e veículos replicada para todo o jogo (sobre a Etapa 21).**
+**Estado atual: Etapa 23 — mobilidade urbana e transporte de visitantes (sobre a Etapa 22).**
 Sobre a fundação (01), a construção (02), a economia (03), a equipe
 individual (05), as melhorias/progressão (06), a expansão do mapa (07) e
 as missões/conquistas (08), o shopping agora tem **reputação 0–100**
@@ -754,3 +754,55 @@ fundida** no LOD distante (visão geral/qualidade baixa), veículo ~5
 malhas, estacionados fundidos de longe e fração de agentes do
 auto-qualidade preservada. Nenhuma regra/economia/save mudou (save segue
 v21); é visual/animação sobre os sistemas existentes.
+
+
+## Etapa 23 — Mobilidade urbana e transporte de visitantes
+
+O **mesmo fluxo de clientes/min** da conta aberta (Etapa 21) agora é
+**repartido por meio de transporte** — carro particular, ônibus,
+táxi/aplicativo fictício, moto, bicicleta e a pé — sem contar ninguém
+duas vezes. Sem nada construído, a repartição é carro 62%, táxi 8%,
+moto 8%, bicicleta 4% e a pé 18%, e o fluxo é o de antes. Transporte
+público/alternativo **atrai quem não tem carro** (bônus de acesso com
+teto de +12%, parcela visível na conta) e **alivia o estacionamento**
+(a demanda de vagas passa a vir só de quem vem de carro/moto).
+**Congestionamento** (veículos/min contra a capacidade das vias, com
+horário de pico em ciclo de 4h de relógio de jogo) freia a chegada com
+teto de −7% — nunca trava o jogo — e melhorias viárias aliviam de
+verdade.
+
+**Pontos de ônibus** construíveis em 6 locais estratégicos (entrada,
+ala leste, ala oeste, setor norte, noroeste, nordeste) com abrigo,
+banco, placa, faixa pintada, capacidade e gente aguardando de verdade;
+melhorias até o nível 3 (totem/horários, iluminação, jardineira).
+**4 linhas desbloqueáveis** (Circular da Praça, Linha dos Bairros,
+Linha Norte, Expresso do Complexo) com trajeto, nome, popularidade,
+passageiros transportados e custo operacional; ônibus low-poly em 3
+portes (micro 18, convencional 30, articulado 48 lugares) circulam
+pelas vias, **param nos pontos, embarcam quem aguarda e desembarcam
+visitantes que caminham até a entrada** — os mesmos visitantes do jogo.
+A capacidade da frota limita os passageiros: excesso migra para outros
+meios, sem crescimento infinito.
+
+**Táxi e aplicativo fictício** ganham área exclusiva de
+embarque/desembarque na frente, sem bloquear entrada nem vagas, com
+táxis chegando, passageiros entrando/saindo e concessão/comissão como
+receita complementar. **Bicicletário** (bicicletas estacionadas e
+ciclistas circulando), **área de motos**, **calçadas largas com faixas
+de pedestres e rampas** trazem visitantes de bike, moto e a pé.
+**Vias**: alargamento com faixa extra, nova entrada de veículos,
+rotatória, sinalização com semáforos e faixa exclusiva de ônibus —
+cada uma com efeito medido na capacidade viária e no trânsito.
+
+**Painel Transporte** (botão na barra inferior ou tocando num ponto no
+mapa): visitantes/min por meio com barras, bônus de acesso, trânsito
+(status, carga, pico), ônibus/linhas/passageiros, receita/custo/líquido
+da mobilidade, eficiência 0–100 e todas as compras com requisito e
+preço — clicável no celular durante os ticks. Financeiro ganha a
+categoria **Mobilidade e transporte** (tarifas/concessões menos
+operação/manutenção, uma vez só; investimento separado). Satisfação
+ganha componente de acesso com teto. São **105 conquistas** (6 novas de
+mobilidade) + diária de passageiros quando há linha ativa. Offline
+conta receita/custo/passageiros dentro dos tetos existentes. Save
+**v22** guarda pontos, linhas, frota, melhorias e estatísticas; save
+antigo migra sem nada construído e sem custo retroativo.

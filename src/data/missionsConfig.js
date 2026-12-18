@@ -89,6 +89,13 @@ export const METRIC_FORMAT = {
   specialists: 'count',
   moraleAvg: 'count',
   customerFlowPerMin: 'count',
+  // Etapa 23: mobilidade urbana.
+  busPassengers: 'count',
+  mobilityStops: 'count',
+  mobilityLines: 'count',
+  mobilityUpgrades: 'count',
+  mobilityEfficiency: 'count',
+  alternativeVisitors: 'count',
 };
 
 // ── Missões principais (sequência guiada, 20) ────────────────────────────────
@@ -232,6 +239,7 @@ export const ACHIEVEMENT_CATEGORIES = [
   { id: 'financas', label: 'Finanças e crédito', icon: 'money' },
   { id: 'estoque', label: 'Produtos e estoque', icon: 'store' },
   { id: 'carreira', label: 'Carreira e treinamento', icon: 'staff' },
+  { id: 'mobilidade', label: 'Mobilidade e transporte', icon: 'mobilidade' },
 ];
 
 export const ACHIEVEMENTS = [
@@ -744,6 +752,37 @@ export const ACHIEVEMENTS = [
     title: 'Equipe feliz', description: 'Alcance moral média de 85 na equipe.',
     metric: 'moraleAvg', target: 85, reward: { money: 8000, xp: 140 },
   },
+  // Mobilidade urbana (Etapa 23)
+  {
+    id: 'primeiro-ponto', category: 'mobilidade', icon: 'bus',
+    title: 'Primeiro ponto de ônibus', description: 'Construa um ponto de ônibus no entorno do shopping.',
+    metric: 'mobilityStops', target: 1, reward: { money: 1200, xp: 35 },
+  },
+  {
+    id: 'primeira-linha', category: 'mobilidade', icon: 'bus',
+    title: 'Linha inaugurada', description: 'Ative sua primeira linha de ônibus.',
+    metric: 'mobilityLines', target: 1, reward: { money: 2500, xp: 60 },
+  },
+  {
+    id: 'mil-passageiros', category: 'mobilidade', icon: 'visitors',
+    title: 'Mil passageiros', description: 'Transporte 1.000 passageiros de ônibus.',
+    metric: 'busPassengers', target: 1000, reward: { money: 4000, xp: 100 },
+  },
+  {
+    id: 'rede-de-transporte', category: 'mobilidade', icon: 'expand',
+    title: 'Rede de transporte', description: 'Tenha 3 linhas de ônibus operando ao mesmo tempo.',
+    metric: 'mobilityLines', target: 3, reward: { money: 12000, xp: 200 },
+  },
+  {
+    id: 'cidade-conectada', category: 'mobilidade', icon: 'trophy',
+    title: 'Cidade conectada', description: 'Compre 10 melhorias de mobilidade (táxi, bike, vias…).',
+    metric: 'mobilityUpgrades', target: 10, reward: { money: 15000, xp: 240 },
+  },
+  {
+    id: 'transporte-alternativo', category: 'mobilidade', icon: 'bike',
+    title: 'Jeito alternativo de chegar', description: 'Receba 2.000 visitantes de bicicleta, moto ou a pé.',
+    metric: 'alternativeVisitors', target: 2000, reward: { money: 6000, xp: 130 },
+  },
   {
     id: 'fluxo-100', category: 'carreira', icon: 'visitors',
     title: 'Shopping bombando', description: 'Alcance 100 clientes/min entrando no shopping (lojas, marketing e beleza).',
@@ -842,6 +881,13 @@ export const DAILY_TEMPLATES = [
     title: 'Capacitação do dia', metric: 'trainingsCompleted', target: 1,
     requires: 'staff',
     describe: () => 'Conclua 1 treinamento de funcionário hoje.',
+  },
+  {
+    id: 'onibus-facil', difficulty: 'facil', icon: 'bus',
+    title: 'Passageiros do dia', metric: 'busPassengers',
+    scale: { kind: 'customersPerMin', minutes: 6, min: 30 },
+    requires: 'busLineActive',
+    describe: (target) => `Transporte ${target} passageiros de ônibus hoje.`,
   },
   {
     id: 'satisfacao-facil', difficulty: 'facil', icon: 'reputation',

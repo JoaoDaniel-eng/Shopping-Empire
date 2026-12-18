@@ -78,6 +78,8 @@ import {
   buyParkingUpgrade, parkingSlots, parkingTrackStates, setParkingPrice,
 } from './systems/parking.js';
 import { PARKING_AREAS, PARKING_PRICES, parkingAreaById } from './data/parkingConfig.js';
+import { buyMobility } from './systems/mobility.js';
+import { busStopById } from './data/mobilityConfig.js';
 import {
   attractionMetaOf, entertainmentDiversity, eventCatalogReport,
   startEntertainmentEvent, syncEntertainmentEvent,
@@ -913,6 +915,10 @@ function financeRoute(route) {
     hud.openInfrastructurePanel();
     return;
   }
+  if (route === 'mobilidade') {
+    hud.openMobilityPanel();
+    return;
+  }
   guidanceRoute(route);
 }
 
@@ -1442,6 +1448,7 @@ function syncParkingScene() {
     speedFactor: report.parking.vehicleSpeedFactor,
   });
   world.setParkingOccupancy(report.parking.status);
+  world.setMobility(report.mobility);
   return report.parking;
 }
 
@@ -1456,6 +1463,42 @@ function infrastructureReport() {
     vehiclesPresent: world.parkingState().vehicles.present,
     parkingRevenueTotal: state.economy.totalParkingRevenue ?? 0,
   };
+}
+
+/** Relatório completo do painel de mobilidade para a HUD (Etapa 23). */
+function mobilityPanelReport() {
+  const report = computeEconomy(state);
+  return {
+    money: state.stats.money,
+    mobility: report.mobility,
+    flowPerMin: report.customerFlow.totalPerMin,
+    parking: report.parking,
+  };
+}
+
+/** Compra de mobilidade: ponto/linha/ônibus/táxi/bike/vias (Etapa 23). */
+function buyMobilityAction(action, id) {
+  accrueEconomy(state);
+  const result = buyMobility(state, action, id);
+  if (!result.ok) {
+    hud.showToast(result.message, { error: true, ms: 5600 });
+    hud.updateMobilityPanel(true);
+    return result;
+  }
+  syncParkingScene();
+  refreshEconomyHud();
+  hud.updateMobilityPanel(true);
+  hud.updateFinancePanel();
+  saveNow();
+  hud.showToast(result.message, { ms: 5600 });
+  syncMissions({ announce: true });
+  syncGuidance();
+  return result;
+}
+
+function focusMobility(stopId) {
+  const stop = busStopById(stopId);
+  if (stop) cameraControl.focusOn(stop.x, stop.z + 4, 42);
 }
 
 function focusParkingArea(areaId) {
@@ -2862,8 +2905,11 @@ function pickAt(clientX, clientY) {
   let firstExpansion = null;
   for (const hit of hits) {
     let obj = hit.object;
-    while (obj && !obj.userData.storeId && !obj.userData.lotId && !obj.userData.expansionId && !obj.userData.parkingAreaId) obj = obj.parent;
+    while (obj && !obj.userData.storeId && !obj.userData.lotId && !obj.userData.expansionId && !obj.userData.parkingAreaId && !obj.userData.mobilityId) obj = obj.parent;
     if (!obj) continue;
+    if (obj.userData.mobilityId) {
+      return { storeId: null, lotId: null, expansionId: null, mobilityId: obj.userData.mobilityId };
+    }
     if (obj.userData.parkingAreaId) {
       return { storeId: null, lotId: null, expansionId: null, parkingAreaId: obj.userData.parkingAreaId };
     }
@@ -2920,6 +2966,12 @@ function handleTap(clientX, clientY) {
     // Tocar numa área cercada: prévia pulsante + painel do setor.
     previewExpansion(pick.expansionId);
     hud.openExpansionPanel(pick.expansionId);
+    return;
+  }
+  if (pick.mobilityId) {
+    // Tocar num ponto/área de transporte: painel de mobilidade (Etapa 23).
+    deselectDecoration();
+    hud.openMobilityPanel();
     return;
   }
   if (pick.parkingAreaId) {
@@ -3109,6 +3161,8 @@ function guidanceRoute(route, departmentId = null, storeId = null) {
     hud.openAdministrationPanel({ tab: 'qualidade', departmentId: null });
   } else if (route === 'financas') {
     hud.openFinancePanel();
+  } else if (route === 'mobilidade') {
+    hud.openMobilityPanel();
   } else if (route === 'estoque') {
     hud.openInventoryPanel({ storeId });
   } else if (route === 'shopping') {
@@ -3320,6 +3374,9 @@ const hud = createHud(document.getElementById('hud'), {
   onBuyParkingUpgrade: buyParkingUpgradeAction,
   onSetParkingPrice: setParkingPriceAction,
   onFocusParkingArea: focusParkingArea,
+  getMobilityReport: mobilityPanelReport,
+  onBuyMobility: buyMobilityAction,
+  onFocusMobility: focusMobility,
   getStaffReport: staffReport,
   getAdministrationReport: administrationReportForHud,
   onHireDepartmentStaff: hireDepartmentStaffAction,
@@ -3604,6 +3661,7 @@ function economyTick() {
   if (hud.isExpansionOpen() && economySaveCounter % 6 === 0) hud.updateExpansionPanel();
   syncParkingScene();
   if (hud.isInfrastructureOpen() && economySaveCounter % 4 === 0) hud.updateInfrastructurePanel();
+  if (hud.isMobilityOpen() && economySaveCounter % 4 === 0) hud.updateMobilityPanel();
   if (economySaveCounter % 4 === 0) {
     syncFloorVisitors();
     hud.updateFloorSelector(architectureReport());
@@ -3728,7 +3786,7 @@ function screenPosition(x, y, z) {
 }
 
 window.__SHOPPING_EMPIRE__ = {
-  version: '0.22.0-etapa22',
+  version: '0.23.0-etapa23',
   guidanceReport: () => syncGuidance(),
   restartTutorial: () => { restartTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
   skipTutorial: () => { skipTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
@@ -3923,6 +3981,10 @@ window.__SHOPPING_EMPIRE__ = {
   infrastructureReport,
   openInfrastructure: () => hud.openInfrastructurePanel(),
   buyParkingUpgrade: buyParkingUpgradeAction,
+  openMobility: () => hud.openMobilityPanel(),
+  mobilityReport: mobilityPanelReport,
+  buyMobility: buyMobilityAction,
+  mobilitySceneState: () => world.mobilityState(),
   setParkingPrice: setParkingPriceAction,
   focusParkingArea,
   spawnParkingVehicle: () => world.parkingVehicles.spawnOne(),

@@ -34,6 +34,12 @@ export const ICONS = {
   rotate: wrap('<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20.5 3.5v4h-4"/>'),
   // Infraestrutura/estacionamento (Etapa 12): placa "E" de estacionamento.
   parking: wrap('<rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M9.5 17V7.5h3.4a3 3 0 0 1 0 6H9.5"/>'),
+  // Mobilidade urbana (Etapa 23): ônibus, táxi, moto e bicicleta.
+  mobilidade: wrap('<rect x="4" y="4" width="16" height="13" rx="2.5"/><path d="M4 11h16M8 20l1.5-3M16 20l-1.5-3"/><circle cx="8" cy="14.2" r="0.7" fill="currentColor"/><circle cx="16" cy="14.2" r="0.7" fill="currentColor"/>'),
+  bus: wrap('<rect x="4" y="4" width="16" height="13" rx="2.5"/><path d="M4 11h16M8 20l1.5-3M16 20l-1.5-3"/><circle cx="8" cy="14.2" r="0.7" fill="currentColor"/><circle cx="16" cy="14.2" r="0.7" fill="currentColor"/>'),
+  taxi: wrap('<path d="M5 16l1.6-5A2 2 0 0 1 8.5 9.5h7a2 2 0 0 1 1.9 1.5L19 16"/><rect x="3.5" y="16" width="17" height="3.5" rx="1.2"/><path d="M9.5 9.5V7h5v2.5"/><circle cx="7.5" cy="17.8" r="0.7" fill="currentColor"/><circle cx="16.5" cy="17.8" r="0.7" fill="currentColor"/>'),
+  moto: wrap('<circle cx="6" cy="17" r="3.2"/><circle cx="18" cy="17" r="3.2"/><path d="M6 17l3.5-6h4L16 17M13.5 11L15 7h2.5M9.5 11H6"/>'),
+  bike: wrap('<circle cx="6" cy="17" r="3.4"/><circle cx="18" cy="17" r="3.4"/><path d="M6 17l4-7h5l3 7M10 10L8.5 6.5H6M15 10l-1.5-3.5H16"/>'),
   // Entretenimento/atrações/eventos (Etapa 14).
   film: wrap('<rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4"/>'),
   kids: wrap('<circle cx="12" cy="8.5" r="5"/><path d="M12 13.5l-1 2 1.6 1.4-1.4 3.6"/>'),
