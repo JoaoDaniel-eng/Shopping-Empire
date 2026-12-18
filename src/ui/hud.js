@@ -23,12 +23,14 @@ import {
 import { formatOfflineDuration } from '../systems/offline.js';
 import { ICONS } from './icons.js';
 import { financePanelHtml } from './financePanel.js';
+import { inventoryPanelHtml } from './inventoryPanel.js';
 
 const ACTIONS = [
   { id: 'construir', label: 'Construir' },
   { id: 'melhorias', label: 'Melhorias' },
   { id: 'funcionarios', label: 'Funcionários' },
   { id: 'decorar', label: 'Decorar' },
+  { id: 'estoque', label: 'Estoque' },
   { id: 'missoes', label: 'Missões' },
   { id: 'expansao', label: 'Expansão' },
 ];
@@ -82,6 +84,7 @@ export function createHud(root, callbacks) {
           <span class="action-icon">${ICONS[a.id]}</span>
           <span class="action-label">${a.label}</span>
           ${a.id === 'missoes' ? '<span class="action-badge" data-mission-badge hidden></span>' : ''}
+          ${a.id === 'estoque' ? '<span class="action-badge action-badge-attention" data-inventory-badge hidden></span>' : ''}
           ${a.id === 'funcionarios' ? '<span class="action-badge action-badge-admin" data-admin-badge hidden></span>' : ''}
           ${['construir', 'expansao'].includes(a.id) ? `<span class="action-badge action-badge-attention" data-attention-badge="${a.id}" hidden></span>` : ''}
         </button>`).join('')}
@@ -288,6 +291,7 @@ export function createHud(root, callbacks) {
     if (id !== 'arquitetura') panel.classList.remove('panel-architecture');
     if (id !== 'entretenimento') panel.classList.remove('panel-entertainment');
     if (id !== 'administracao') panel.classList.remove('panel-administration');
+    if (id !== 'estoque') panel.classList.remove('panel-inventory');
     panelBody.innerHTML = html;
     panel.hidden = false;
     panel.classList.remove('panel-in');
@@ -304,7 +308,7 @@ export function createHud(root, callbacks) {
     pendingSellDecorationId = null;
     openPanelId = null;
     panel.hidden = true;
-    panel.classList.remove('panel-finance', 'panel-staff', 'panel-upgrades', 'panel-expansion', 'panel-missions', 'panel-reputation', 'panel-decoration', 'panel-infra', 'panel-architecture', 'panel-entertainment', 'panel-administration');
+    panel.classList.remove('panel-finance', 'panel-staff', 'panel-upgrades', 'panel-expansion', 'panel-missions', 'panel-reputation', 'panel-decoration', 'panel-infra', 'panel-architecture', 'panel-entertainment', 'panel-administration', 'panel-inventory');
     storeTeamOpen = false;
     storeUpgradeOpen = false;
     pendingFireKey = null;
@@ -505,6 +509,7 @@ export function createHud(root, callbacks) {
         <button class="soft-button" data-store-upgrade>${ICONS.melhorias} Melhorias</button>
         <button class="soft-button" data-store-info>${ICONS.info} Informações</button>
         <button class="soft-button" data-store-finance>${ICONS.money} Finanças</button>
+        <button class="soft-button" data-store-inventory>${ICONS.estoque} Estoque</button>
       </div>
       <div data-store-detail></div>
       <p class="panel-note">Vendas e aluguel entram no saldo em tempo real; despesas incluem salários da equipe, manutenção e a parte dos custos operacionais.</p>
@@ -561,6 +566,9 @@ export function createHud(root, callbacks) {
     });
     panelBody.querySelector('[data-store-finance]').addEventListener('click', () => {
       openFinancePanel();
+    });
+    panelBody.querySelector('[data-store-inventory]')?.addEventListener('click', () => {
+      openInventoryPanel({ storeId: details.storeId });
     });
     if (openDetail === 'upgrade') {
       panelBody.querySelector('[data-store-upgrade]')?.click();
@@ -704,6 +712,109 @@ export function createHud(root, callbacks) {
     renderFinancePanel();
   }
 
+
+  // ── Produtos e estoque (Etapa 20) ─────────────────────────────────────
+  const inventoryUi = {
+    tab: 'visao', storeId: null, category: 'todas', status: 'todas',
+    supplierId: null,
+  };
+  let inventorySignature = '';
+  function renderInventoryPanel() {
+    const report = callbacks.getInventoryReport?.();
+    if (!report) return;
+    if (!inventoryUi.supplierId) {
+      inventoryUi.supplierId = report.suppliers.find((s) => s.unlocked)?.id ?? null;
+    }
+    inventorySignature = [
+      report.totals.pendingOrders, report.totals.outCount, report.totals.lowCount,
+      report.orders.map((o) => `${o.id}:${o.status}`).join(','),
+    ].join('|');
+    panelBody.innerHTML = inventoryPanelHtml(report, inventoryUi);
+  }
+  function openInventoryPanel(options = {}) {
+    if (options.tab) inventoryUi.tab = options.tab;
+    if (options.storeId !== undefined) {
+      inventoryUi.storeId = options.storeId;
+      if (options.storeId) inventoryUi.tab = 'lojas';
+    }
+    closeBuildMenu({ notify: false });
+    if (openPanelId === 'estoque' && !options.tab && !options.storeId) {
+      closePanel();
+      return;
+    }
+    if (openPanelId === 'estoque') { renderInventoryPanel(); return; }
+    openPanelId = null;
+    panel.classList.add('panel-inventory');
+    const report = callbacks.getInventoryReport?.();
+    if (!report) return;
+    if (!inventoryUi.supplierId) {
+      inventoryUi.supplierId = report.suppliers.find((s) => s.unlocked)?.id ?? null;
+    }
+    showPanel('estoque', inventoryPanelHtml(report, inventoryUi));
+    inventorySignature = [
+      report.totals.pendingOrders, report.totals.outCount, report.totals.lowCount,
+      report.orders.map((o) => `${o.id}:${o.status}`).join(','),
+    ].join('|');
+  }
+  /**
+   * Atualização ao vivo SEM remontar o painel: só os números marcados com
+   * data-inv-live mudam no lugar (botões/inputs continuam clicáveis no
+   * celular durante os ticks). Mudança estrutural (pedido entregue,
+   * esgotado novo) re-renderiza uma vez — nunca com dedo em botão/campo.
+   */
+  function updateInventoryPanel() {
+    if (openPanelId !== 'estoque') return;
+    const report = callbacks.getInventoryReport?.();
+    if (!report) return;
+    const signature = [
+      report.totals.pendingOrders, report.totals.outCount, report.totals.lowCount,
+      report.orders.map((o) => `${o.id}:${o.status}`).join(','),
+    ].join('|');
+    const active = document.activeElement;
+    const editing = panelButtonHover || (active && panelBody.contains(active)
+      && ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName));
+    if (signature !== inventorySignature && !editing) {
+      renderInventoryPanel();
+      return;
+    }
+    const setText = (key, text) => {
+      const el = panelBody.querySelector(`[data-inv-live="${key}"]`);
+      if (el && el.textContent !== text) el.textContent = text;
+    };
+    setText('badge', report.totals.outCount ? `${report.totals.outCount} esgotado(s)` : 'abastecido');
+    setText('kpi-units', report.totals.totalUnits.toLocaleString('pt-BR'));
+    setText('kpi-alerts', `${report.totals.lowCount} / ${report.totals.outCount}`);
+    setText('kpi-pending', String(report.totals.pendingOrders));
+    for (const store of report.stores) {
+      const fillPct = Math.round(store.fillRatio * 100);
+      setText(`store:${store.storeId}`,
+        `${store.outCount ? `${store.outCount} esgotado(s)` : store.lowCount ? `${store.lowCount} baixo(s)` : 'estoque saudável'} · ${fillPct}% cheio`);
+      const fill = panelBody.querySelector(`[data-inv-live="fill:${store.storeId}"]`);
+      if (fill) fill.style.width = `${fillPct}%`;
+      for (const product of store.products) {
+        const meta = panelBody.querySelector(`[data-inv-live="meta:${product.productId}"]`);
+        if (meta && product.status !== 'bloqueado') {
+          const forecast = product.forecastMinutes === null
+            ? 'sem consumo agora'
+            : product.forecastMinutes < 60
+              ? `dura ~${product.forecastMinutes} min`
+              : `dura ~${(product.forecastMinutes / 60).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h`;
+          const text = `Estoque ${Math.floor(product.qty)}${product.pendingQty ? ` (+${Math.floor(product.pendingQty)} a caminho)` : ''} · alvo ${product.targetQty} · ${forecast} · vende ${product.consumptionPerMin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/min`;
+          if (meta.textContent.trim() !== text) meta.textContent = text;
+        }
+      }
+    }
+    for (const order of report.orders) {
+      setText(`order:${order.id}`,
+        order.status === 'pendente' ? `chega em ~${order.remainingMinutes} min` : 'entregue');
+    }
+  }
+  function setInventoryBadge(count) {
+    const badge = root.querySelector('[data-inventory-badge]');
+    if (!badge) return;
+    badge.hidden = !(count > 0);
+    badge.textContent = count > 0 ? String(count) : '';
+  }
 
   // ── Funcionários, gerentes e automação (Prompt 05) ───────────────────────
   // A HUD só renderiza o relatório pronto (main.js + staff.js + economy.js
@@ -3940,6 +4051,100 @@ export function createHud(root, callbacks) {
     if (collect) callbacks.onCollectOffline?.();
   });
 
+  // Produtos e estoque (Etapa 20): delegação única do painel.
+  panelBody.addEventListener('click', (event) => {
+    if (openPanelId !== 'estoque') return;
+    const tab = event.target.closest('[data-inv-tab]');
+    if (tab) { inventoryUi.tab = tab.dataset.invTab; panel.scrollTop = 0; renderInventoryPanel(); return; }
+    const toggle = event.target.closest('[data-inv-store-toggle]');
+    if (toggle) {
+      const storeId = toggle.dataset.invStoreToggle;
+      inventoryUi.storeId = inventoryUi.storeId === storeId ? null : storeId;
+      if (inventoryUi.tab === 'visao') inventoryUi.tab = 'lojas';
+      renderInventoryPanel();
+      return;
+    }
+    const supplier = event.target.closest('[data-inv-supplier]');
+    if (supplier) { inventoryUi.supplierId = supplier.dataset.invSupplier; renderInventoryPanel(); return; }
+    const priceUp = event.target.closest('[data-inv-price-up]');
+    const priceDown = event.target.closest('[data-inv-price-down]');
+    if (priceUp || priceDown) {
+      const btn = priceUp ?? priceDown;
+      callbacks.onInventoryAction?.({
+        kind: priceUp ? 'price-up' : 'price-down',
+        storeId: btn.dataset.invStore, productId: btn.dataset.invPriceUp ?? btn.dataset.invPriceDown,
+      });
+      renderInventoryPanel();
+      return;
+    }
+    const order = event.target.closest('[data-inv-order]');
+    if (order) {
+      const qty = Number(panelBody.querySelector(`[data-inv-qty="${order.dataset.invOrder}"]`)?.value || 0);
+      callbacks.onInventoryAction?.({
+        kind: 'order', storeId: order.dataset.invStore,
+        productId: order.dataset.invOrder, qty, supplierId: inventoryUi.supplierId,
+      });
+      renderInventoryPanel();
+      return;
+    }
+    const restock = event.target.closest('[data-inv-restock]');
+    if (restock) {
+      callbacks.onInventoryAction?.({
+        kind: 'restock', storeId: restock.dataset.invRestock, supplierId: inventoryUi.supplierId,
+      });
+      renderInventoryPanel();
+      return;
+    }
+    const promo = event.target.closest('[data-inv-promo]');
+    if (promo) {
+      callbacks.onInventoryAction?.({
+        kind: 'promo', storeId: promo.dataset.invStore, discount: Number(promo.dataset.invPromo),
+      });
+      renderInventoryPanel();
+      return;
+    }
+    const storage = event.target.closest('[data-inv-storage]');
+    if (storage && !storage.disabled) {
+      callbacks.onInventoryAction?.({ kind: 'storage', storeId: storage.dataset.invStorage });
+      renderInventoryPanel();
+      return;
+    }
+    const display = event.target.closest('[data-inv-display]');
+    if (display && !display.disabled) {
+      callbacks.onInventoryAction?.({ kind: 'display', storeId: display.dataset.invDisplay });
+      renderInventoryPanel();
+    }
+  });
+  panelBody.addEventListener('change', (event) => {
+    if (openPanelId !== 'estoque') return;
+    const auto = event.target.closest('[data-inv-auto]');
+    if (auto) {
+      callbacks.onInventoryAction?.({ kind: 'auto', storeId: auto.dataset.invAuto, enabled: auto.checked });
+      renderInventoryPanel();
+      return;
+    }
+    for (const [attr, field] of [['data-inv-auto-min', 'minRatio'], ['data-inv-auto-target', 'targetRatio'], ['data-inv-auto-max', 'maxRatio']]) {
+      const select = event.target.closest(`[${attr}]`);
+      if (select) {
+        callbacks.onInventoryAction?.({
+          kind: 'auto-config', storeId: select.getAttribute(attr),
+          settings: { [field]: Number(select.value) },
+        });
+        renderInventoryPanel();
+        return;
+      }
+    }
+    const cat = event.target.closest('[data-inv-filter-category]');
+    if (cat) { inventoryUi.category = cat.value; renderInventoryPanel(); return; }
+    const status = event.target.closest('[data-inv-filter-status]');
+    if (status) { inventoryUi.status = status.value; renderInventoryPanel(); return; }
+    const storeFilter = event.target.closest('[data-inv-filter-store]');
+    if (storeFilter) {
+      inventoryUi.storeId = storeFilter.value || null;
+      renderInventoryPanel();
+    }
+  });
+
   // Central financeira (Etapa 19): delegação única — abas, filtros,
   // empréstimos, reservas e atalhos sobrevivem aos re-renders ao vivo.
   panelBody.addEventListener('click', (event) => {
@@ -4057,6 +4262,7 @@ export function createHud(root, callbacks) {
       else if (id === 'funcionarios') openStaffPanel();
       else if (id === 'melhorias') callbacks.onOpenUpgrades?.();
       else if (id === 'decorar') callbacks.onOpenDecorMenu?.();
+      else if (id === 'estoque') openInventoryPanel();
       else if (id === 'missoes') openMissionsPanel();
       else if (id === 'expansao') openExpansionPanel();
       else openInfoPanel(id);
@@ -4224,6 +4430,10 @@ export function createHud(root, callbacks) {
     updateStorePanel,
     openFinancePanel,
     updateFinancePanel,
+    openInventoryPanel,
+    updateInventoryPanel,
+    setInventoryBadge,
+    isInventoryOpen: () => openPanelId === 'estoque',
     showOfflineReturn,
     hideOfflineReturn,
     isOfflineReturnOpen: () => !offlineReturn.hidden,

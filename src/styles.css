@@ -1913,3 +1913,103 @@ body { background: #a8dcf0; color: var(--ink); }
 @media (min-width: 641px) {
   .fin-tabs { flex-wrap: wrap; overflow-x: visible; }
 }
+
+/* ── Produtos, estoque e abastecimento (Etapa 20) ───────────────────────── */
+.panel-inventory { width: min(640px, calc(100vw - 20px)); max-height: min(84vh, calc(100dvh - 185px)); }
+.inv-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 10px; scrollbar-width: none; }
+.inv-tabs::-webkit-scrollbar { display: none; }
+.inv-tabs button {
+  flex: none; min-height: 40px; padding: 8px 13px; border-radius: 999px;
+  border: 2px solid #ecdcc0; background: #fff8ec; color: var(--ink);
+  font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer;
+}
+.inv-tabs button.is-selected { background: var(--teal, #1f8a8a); border-color: var(--teal, #1f8a8a); color: #fff; }
+.inv-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; margin: 8px 0; }
+.inv-kpis > div { background: #fff8ec; border: 2px solid #f0e2c4; border-radius: 14px; padding: 9px 11px; }
+.inv-kpis small { display: block; color: var(--ink-soft); font-weight: 700; font-size: 11.5px; }
+.inv-kpis strong { font-size: 16px; }
+.inv-alert {
+  background: #fdf0ec; border: 2px solid #f0b3a3; color: #8c2f1a;
+  border-radius: 14px; padding: 10px 12px; font-weight: 750; font-size: 13.5px;
+}
+.inv-badge-out { background: #c93b22 !important; color: #fff !important; }
+.inv-subtitle { margin: 14px 0 7px; font-size: 15px; }
+.inv-best { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.inv-best li {
+  display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  background: #fff; border: 2px solid #f0e2c4; border-radius: 12px; padding: 8px 11px; font-size: 13.5px;
+}
+.inv-best small { color: var(--ink-soft); }
+.inv-store { margin: 9px 0; background: #fff; border: 2px solid #f0e2c4; border-radius: 16px; padding: 10px 12px; }
+.inv-store.has-out { border-color: #f0b3a3; }
+.inv-store.has-low { border-color: #f0d29a; }
+.inv-store-head {
+  width: 100%; display: flex; align-items: center; gap: 10px; text-align: left;
+  background: none; border: 0; font: inherit; color: var(--ink); cursor: pointer; padding: 2px 0;
+  min-height: 44px;
+}
+.inv-store-head > span:first-child { flex: 1 1 auto; min-width: 0; }
+.inv-store-head strong { display: block; font-size: 15.5px; }
+.inv-store-head small { color: var(--ink-soft); font-weight: 650; }
+.inv-store-meta { font-size: 12.5px; font-weight: 800; color: var(--ink-soft); text-align: right; }
+.inv-fill { height: 9px; border-radius: 999px; background: #eadfc8; overflow: hidden; margin: 7px 0 3px; }
+.inv-fill i { display: block; height: 100%; background: linear-gradient(90deg, #e2a63d, #58a05c); border-radius: 999px; transition: width .5s ease; }
+.inv-store.has-out .inv-fill i { background: #c93b22; }
+.inv-store-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 10px 0; font-size: 13px; font-weight: 750; }
+.inv-store-tools select, .inv-filters select, .inv-order-row input {
+  font: inherit; font-weight: 750; border: 2px solid #ecdcc0; border-radius: 10px;
+  padding: 7px 8px; background: #fff8ec; color: var(--ink); min-height: 40px;
+}
+.inv-auto-toggle { display: flex; align-items: center; gap: 7px; min-height: 40px; }
+.inv-auto-toggle input { width: 20px; height: 20px; accent-color: var(--teal, #1f8a8a); }
+.inv-store-actions { display: flex; flex-wrap: wrap; gap: 7px; width: 100%; }
+.inv-store-actions .soft-button { min-height: 40px; }
+.inv-promo-active { align-self: center; font-weight: 850; color: #b23a20; }
+.inv-products { display: grid; gap: 8px; margin-top: 8px; }
+.inv-product {
+  display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  border: 2px solid #f0e2c4; border-radius: 14px; padding: 10px 12px; background: #fffdf7;
+}
+.inv-product.is-out { border-color: #f0b3a3; background: #fdf3ef; }
+.inv-product.is-low { border-color: #f0d29a; }
+.inv-product.is-locked { opacity: .72; }
+.inv-product-main { flex: 1 1 230px; min-width: 0; }
+.inv-product-main strong { display: block; font-size: 14.5px; }
+.inv-product-main small { display: block; color: var(--ink-soft); font-weight: 650; margin-top: 2px; }
+.inv-premium { color: #9a6a14; font-style: normal; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.inv-product-side { display: grid; gap: 5px; justify-items: end; align-content: start; }
+.inv-product-side small { color: var(--ink-soft); font-weight: 650; font-size: 12px; }
+.inv-status { font-size: 11.5px; font-weight: 900; padding: 3px 9px; border-radius: 999px; background: #e6f3df; color: #256b2a; }
+.inv-status.is-low { background: #fdf3d8; color: #9a6a14; }
+.inv-status.is-out { background: #fbe3da; color: #b23a20; }
+.inv-status.is-locked { background: #eee7da; color: var(--ink-soft); }
+.inv-price { display: flex; align-items: center; gap: 7px; font-weight: 900; font-size: 15px; }
+.inv-price button {
+  width: 38px; height: 38px; border-radius: 50%; border: 2px solid #ecdcc0;
+  background: #fff8ec; font: inherit; font-size: 18px; font-weight: 900; cursor: pointer; color: var(--ink);
+}
+.inv-order-row { display: flex; gap: 6px; }
+.inv-order-row input { width: 74px; }
+.inv-order-row .soft-button { min-height: 40px; }
+.inv-filters { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 6px 0 4px; font-size: 13px; font-weight: 750; }
+.inv-suppliers, .inv-orders { display: grid; gap: 8px; }
+.inv-supplier, .inv-order {
+  display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center;
+  background: #fff; border: 2px solid #f0e2c4; border-radius: 16px; padding: 11px 13px;
+}
+.inv-supplier.is-selected { border-color: var(--teal, #1f8a8a); }
+.inv-supplier.is-locked { opacity: .75; }
+.inv-supplier > div, .inv-order > div { flex: 1 1 260px; min-width: 0; }
+.inv-supplier strong, .inv-order strong { display: block; font-size: 15px; }
+.inv-supplier small, .inv-order small { display: block; color: var(--ink-soft); font-weight: 650; margin-top: 2px; }
+@media (max-width: 640px) {
+  .panel-inventory { left: 7px; right: 7px; width: auto; z-index: 6; max-height: calc(100dvh - 150px); }
+  .inv-tabs button { min-height: 42px; font-size: 13px; padding: 8px 11px; }
+  .inv-product-side { justify-items: start; }
+}
+
+@media (max-width: 640px) {
+  .hud-bottom { gap: 2px; padding: 6px 5px; }
+  .action-button { padding: 6px 1px 5px; }
+  .action-label { font-size: 9px; letter-spacing: -0.4px; }
+}

@@ -67,7 +67,7 @@ test('formatação de dinheiro em reais', () => {
 
 test('estado inicial v17 já tem o Café Aurora com quadro individual e livro-caixa', () => {
   const s = createInitialState(1000);
-  assert.equal(SAVE_VERSION, 19);
+  assert.equal(SAVE_VERSION, 20);
   assert.equal(s.stores.length, 1);
   assert.equal(s.stores[0].id, 'cafe-aurora');
   assert.equal(s.stores[0].employees, 3);
@@ -91,7 +91,7 @@ test('migração do save v1 (Prompt 01) preserva dinheiro, câmera e config', ()
     updatedAt: 222,
   };
   const s = sanitizeState(v1, 5000);
-  assert.equal(s.version, 19);
+  assert.equal(s.version, 20);
   assert.equal(s.stats.money, 18750);
   assert.ok(s.stats.reputation >= 15 && s.stats.reputation <= 30,
     'reputação 0–100 derivada na migração (shopping Local)');
@@ -146,7 +146,7 @@ test('migração do save v2 reconstrói o gasto de construção das lojas', () =
     updatedAt: 3000,
   };
   const s = sanitizeState(v2, 9000);
-  assert.equal(s.version, 19);
+  assert.equal(s.version, 20);
   assert.equal(s.stats.money, 11500);
   assert.equal(s.stores.length, 3);
   assert.equal(s.economy.totalConstruction, 8000 + 5500);

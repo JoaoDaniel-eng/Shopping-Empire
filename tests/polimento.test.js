@@ -30,8 +30,8 @@ const NOW = Date.now();
 
 test('save v17: partida nova tem tutorial ativo e qualidade automática', () => {
   const state = createInitialState(NOW);
-  assert.equal(SAVE_VERSION, 19);
-  assert.equal(state.version, 19);
+  assert.equal(SAVE_VERSION, 20);
+  assert.equal(state.version, 20);
   assert.equal(state.settings.quality, 'automatica');
   const tutorial = tutorialReport(state);
   assert.equal(tutorial.active, true);
@@ -46,7 +46,7 @@ test('save veterano migra sem tutorial, sem enxurrada e preservando qualidade ma
     settings: { quality: 'media' },
     expansionsUnlocked: ['expansao-oeste', 'expansao-leste'],
   }, NOW);
-  assert.equal(veteran.version, 19);
+  assert.equal(veteran.version, 20);
   assert.equal(veteran.stats.money, 123456);
   assert.equal(veteran.settings.quality, 'media', 'escolha manual preservada');
   assert.equal(tutorialReport(veteran).active, false);
@@ -172,7 +172,8 @@ test('custo administrativo inicial pesa menos que 8,5% da receita bruta', () => 
   const adminCost = report.totals.administrationPerMin;
   const share = adminCost / report.totals.grossPerMin;
   assert.ok(share < 0.085, `administração ${(share * 100).toFixed(1)}% da receita bruta`);
-  assert.ok(report.totals.netPerMin > 50, 'Café Aurora segue lucrativo');
+  // Etapa 20: líquido já desconta o custo de mercadoria da cesta.
+  assert.ok(report.totals.netPerMin > 40, 'Café Aurora segue lucrativo');
 });
 
 function developedState() {
@@ -210,15 +211,15 @@ function baselineOf(state) {
   const groupSalesPerMin = {};
   for (const store of report.stores) {
     categorySalesPerMin[store.category] = (categorySalesPerMin[store.category] ?? 0)
-      + store.salesPerMin;
+      + store.salesPerMin - store.cogsPerMin;
     const group = attractionMetaOf(store.typeId)?.group;
     if (group) groupSalesPerMin[group] = (groupSalesPerMin[group] ?? 0) + store.salesPerMin;
   }
   return {
     trafficPerMin: report.footTrafficPerMin,
     customersPerMin: report.totals.customersPerMin,
-    grossPerMin: report.totals.grossPerMin,
-    salesPerMin: report.totals.salesPerMin,
+    grossPerMin: report.totals.grossPerMin - report.totals.cogsPerMin,
+    salesPerMin: report.totals.salesPerMin - report.totals.cogsPerMin,
     categorySalesPerMin,
     groupSalesPerMin,
     potentialCustomersPerMin: report.stores.reduce(

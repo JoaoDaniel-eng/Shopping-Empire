@@ -6,7 +6,7 @@ mecânicas de *Idle Bank Tycoon*, *Idle Supermarket Tycoon* e *Idle Theme
 Park Tycoon*, com apresentação caprichada no espírito de *Township* (sem
 copiar nenhum elemento protegido — tudo aqui é original).
 
-**Estado atual: Etapa 19 — sistema financeiro avançado, empréstimos, investimentos e controle de despesas (sobre a Etapa 18).**
+**Estado atual: Etapa 20 — produtos, estoque e abastecimento com fornecedores e reposição automática (sobre a Etapa 19).**
 Sobre a fundação (01), a construção (02), a economia (03), a equipe
 individual (05), as melhorias/progressão (06), a expansão do mapa (07) e
 as missões/conquistas (08), o shopping agora tem **reputação 0–100**
@@ -25,8 +25,8 @@ infraestrutura) e **avaliação individual de cada loja** (0–100, com
 estrelas) aparecem nos painéis, com dicas do que melhorar geradas dos
 dados reais ("fila no Burger da Praça…"). Seguem valendo as **22 missões
 principais**, **3 diárias** (agora também de satisfação/reputação e de
-contrato quando há oportunidade), **87 conquistas permanentes** (categorias Reputação, Ganhos offline,
-Decoração, Infraestrutura, Arquitetura e andares, Entretenimento, Administração, Marketing, Qualidade operacional, Marcas/contratos/âncoras e Finanças e crédito) e a **recompensa em dinheiro por nível do shopping**. Recompensas são dinheiro (livro-caixa) + XP bônus
+contrato quando há oportunidade), **93 conquistas permanentes** (categorias Reputação, Ganhos offline,
+Decoração, Infraestrutura, Arquitetura e andares, Entretenimento, Administração, Marketing, Qualidade operacional, Marcas/contratos/âncoras, Finanças e crédito e Estoque e abastecimento) e a **recompensa em dinheiro por nível do shopping**. Recompensas são dinheiro (livro-caixa) + XP bônus
 que entra de verdade no nível do shopping — sem moeda nova — e cada uma
 resgata **uma única vez**. A conquista de liberar todo o mapa coloca um
 **troféu dourado na praça central**. O mapa cresce em
@@ -488,6 +488,64 @@ investimentos e reservas, com migração sem perda e saneamento contra
 duplicação/negativos.
 
 
+## Etapa 20 — Produtos, estoque e abastecimento
+
+Cada estabelecimento que vende mercadoria ou insumo tem **produtos
+próprios** (132 no catálogo, marcas e nomes fictícios): 4 por loja comum e
+6 por âncora, com o último **premium** liberado no nível 3 da loja.
+Serviços usam insumos/atendimento leves (banco, assistência, barbearia,
+salão, clínica, viagens, lavanderia); atrações seguem vendendo ingresso,
+sem produto duplicando receita. O ticket médio antigo foi **decomposto no
+mix de produtos**: com estoque cheio e preço padrão a receita bruta sobe
+(café inicial ~R$ 99/min) e o custo da mercadoria aparece de verdade
+(~R$ 40/min), deixando o lucro líquido honesto em ~R$ 44/min no início —
+nada de receita de produto somada à receita genérica antiga. Margem bruta
+por categoria: Alimentação 60%, Moda 58%, Tecnologia 52%, Beleza 64%,
+Lazer 62%, Serviços 70%, Casa & Mercado 58%, Saúde & Bem-estar 62%.
+
+O botão **Estoque** abre o painel de produtos e abastecimento (visão
+geral, lojas e produtos, fornecedores, pedidos) com filtros por categoria,
+loja e situação, mais vendidos, gasto de abastecimento, valor em estoque e
+alerta de esgotados — legível no celular e vivo durante os ticks sem
+remontar. Cada loja tem capacidade própria (porte + nível + melhoria de
+**armazenamento** até nível 5), estoque baixo/esgotado, histórico,
+consumo médio e previsão de duração. Produto esgotado **não vende**, perde
+a oportunidade e derruba a satisfação da loja de forma gradual (máx. −12);
+o guia aponta o esgotado importante e o selo no botão conta quantos são.
+
+São **8 fornecedores fictícios** com categorias atendidas, preço (85–112%
+do custo-base), prazo de entrega em minutos de jogo, capacidade por pedido
+e confiabilidade; os melhores desbloqueiam com nível do shopping, nº de
+lojas e reputação. Pedido manual escolhe fornecedor e quantidades; a
+**reposição automática** (ligada por padrão: mínimo 30%, alvo 75%, teto
+95%, tudo ajustável e desligável) compra respeitando saldo livre,
+capacidade, prazo e limites do fornecedor — sem saldo, avisa em vez de
+comprar fiado. Gerente, supervisores e equipe completa negociam desconto
+de até 8% e antecipam o ponto de reposição. Pedido é pago **uma única
+vez** (categoria "Estoque e abastecimento" nas finanças), entrega no prazo
+é idempotente e o estoque nunca fica negativo.
+
+**Preço de cada produto é ajustável** (40–300% do padrão) e influencia a
+demanda pela elasticidade da categoria; **promoção temporária** da loja
+(−10/−20/−30% por 30 min de jogo) entra no preço efetivo sem duplicar o
+bônus de marketing, cujo retorno passou a ser medido sobre a contribuição
+(receita − custo da mercadoria). A melhoria de **exposição** (até nível 3)
+dá +2% de demanda por nível e marquise dourada no expositor 3D: cada loja
+ganhou prateleira, arara com manequins, balcão, geladeira ou freezer na
+frente, com a quantidade exposta acompanhando o estoque — prateleira vazia
+ganha placa vermelha. Expositores são mesclados por material e somem no
+LOD distante, sem explodir os draw calls. **Offline**, entregas, vendas,
+consumo e reposição acontecem em ordem dentro do teto, sem vender além do
+estoque e sem cobrar duas vezes. São **93 conquistas** (6 novas de
+estoque) + diária de produtos vendidos quando elegível. Lojas existentes e
+novas começam com estoque inicial incluso (sem custo retroativo) e
+reposição ligada. Save **v20** guarda estoque, preços, pedidos, automação,
+histórico e melhorias, com migração sem perda. Simulação de sessão:
+2ª loja 6 min, 3ª 11 min, nível 2 aos 13 min, primeira expansão aos
+21 min, primeira contratação que se paga aos 105 min e 1º andar aos
+156 min — ritmo inicial preservado mesmo pagando a mercadoria.
+
+
 ## Jogar agora
 
 Abra **`shopping-empire.html`** (arquivo único na raiz) em qualquer navegador
@@ -516,6 +574,8 @@ de computador ou celular — não precisa de servidor nem de internet.
   eficiência/demanda, problemas, melhorias e automação configurável
 - **Decorar** (barra inferior): catálogo de decoração por categorias com
   beleza atual, posicionamento livre no mapa, mover/vender objetos
+- **Estoque** (barra inferior): produtos por loja, preços, promoções,
+  fornecedores, pedidos e reposição automática (selo = produtos esgotados)
 - **Toque nos visitantes** (topo) ou no estacionamento no mapa: painel de
   infraestrutura com vagas ocupadas/livres, preço do estacionamento pago,
   áreas e melhorias (vagas, pavimentação, iluminação, fluxo, cobrança)
@@ -532,8 +592,8 @@ de computador ou celular — não precisa de servidor nem de internet.
   investimentos e reservas — incluindo a seção de ganhos offline com
   eficiência atual, estimativas e as melhorias de teto/eficiência
 
-Você começa com R$ 25.000 e o Café Aurora aberto, já lucrando cerca de
-R$ 55/min líquidos (lojas ~R$ 58/min + estacionamento ~R$ 3/min − departamentos ~R$ 6/min), com o tutorial guiando os primeiros passos. Restaurante, hamburgueria, sorveteria e loja de roupas
+Você começa com R$ 25.000 e o Café Aurora aberto e abastecido, já lucrando cerca de
+R$ 44/min líquidos depois do custo da mercadoria (vendas ~R$ 99/min − mercadoria ~R$ 40/min − operação), com o tutorial guiando os primeiros passos. Restaurante, hamburgueria, sorveteria e loja de roupas
 estão disponíveis desde o início — o saldo dá para 2–3 lojas, então escolha
 bem e reinvista o lucro. As demais desbloqueiam conforme o shopping ganha
 lojas e nível; ao encher/evoluir a praça e chegar ao nível 2, o primeiro
@@ -564,7 +624,7 @@ shopping-empire/
 ├── src/
 │   ├── main.js            # fiação: estado → sistemas → cena → câmera → HUD
 │   ├── data/              # catalog + economy/staff/upgrades/expansion/missions/reputation/decoration/parking/floors/entertainment/administrationConfig
-│   ├── state/gameState.js # estado versionado (v19) + migração + autosave
+│   ├── state/gameState.js # estado versionado (v20) + migração + autosave
 │   ├── systems/           # construction + economy + staff + upgrades + progression + expansion + missions + reputation + offline + decoration + parking + floors + entertainment + administration
 │   ├── camera/            # câmera isométrica (matemática pura + gestos)
 │   ├── scene/             # mundo 3D: materiais, props, lojas, visitantes, equipe
@@ -573,6 +633,7 @@ shopping-empire/
 ├── tests/                 # testes da lógica pura
 ├── scripts/verify-etapa18.mjs # verificação headless da expansão comercial
 ├── scripts/verify-etapa19.mjs # verificação headless das finanças avançadas
+├── scripts/verify-etapa20.mjs # verificação headless de produtos/estoque/fornecedores
 ├── scripts/verify-deploy.mjs  # verificação do deploy em produção
 ├── scripts/screenshot.mjs # verificação visual automatizada
 ├── screenshots/           # capturas da verificação

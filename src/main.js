@@ -117,6 +117,12 @@ import {
   withdrawReserve,
 } from './systems/finance.js';
 import { spendableMoney } from './systems/financeCore.js';
+import {
+  bestSupplierFor, buyDisplayUpgrade, buyStorageUpgrade, inventoryReport,
+  placeOrder, productTargetQty, setAutoRestock, setProductPrice,
+  startStorePromo, storeInventoryEntry,
+} from './systems/inventory.js';
+import { productsForType } from './data/productsConfig.js';
 import { createWorld } from './scene/world.js';
 import { createVisitors } from './scene/visitors.js';
 import { createStaffFigures } from './scene/staffFigures.js';
@@ -729,6 +735,90 @@ function financeReport(options = {}) {
   };
 }
 
+/** Exposição 3D do estoque: prateleira cheia/vazia acompanha o estoque real. */
+function syncInventoryScene() {
+  const report = inventoryReport(state);
+  world.setInventoryDisplay?.(report.stores.map((store) => ({
+    storeId: store.storeId,
+    typeId: store.typeId,
+    category: store.category,
+    display: store.products[0]?.display ?? 'prateleira',
+    fillRatio: store.fillRatio,
+    outCount: store.outCount,
+    displayLevel: store.displayLevel,
+  })));
+}
+
+/** Ações do painel de estoque (Etapa 20): pedido/preço/promo/automação. */
+function inventoryAction(action) {
+  accrueEconomy(state);
+  const now = Date.now();
+  const instance = state.stores.find((s) => s.id === action.storeId);
+  const def = instance ? storeDefById(instance.typeId) : null;
+  let result = null;
+  let successText = '';
+  if (action.kind === 'order' && def) {
+    const supplier = action.supplierId
+      ?? bestSupplierFor(state, def.category)?.id;
+    result = placeOrder(state, {
+      storeId: action.storeId, supplierId: supplier,
+      items: { [action.productId]: Math.max(1, Math.round(action.qty || 0)) },
+    }, now);
+    if (result.ok) {
+      successText = `Pedido feito para ${def.name}: ${result.units} un por ${formatMoney(result.cost)} — chega em ~${result.order.leadMinutes} min de jogo.`;
+    }
+  } else if (action.kind === 'restock' && def && instance) {
+    const entry = storeInventoryEntry(state, instance.id);
+    const items = {};
+    for (const product of productsForType(def)) {
+      const target = productTargetQty(def, instance, entry, product, entry?.auto?.targetRatio ?? 0.75);
+      const current = Math.floor(entry?.products?.[product.id]?.qty ?? 0);
+      if (target > current) items[product.id] = target - current;
+    }
+    const supplier = action.supplierId ?? bestSupplierFor(state, def.category)?.id;
+    result = placeOrder(state, {
+      storeId: action.storeId, supplierId: supplier, items,
+    }, now);
+    if (result.ok) {
+      successText = `Reposição de ${def.name} a caminho: ${result.units} un por ${formatMoney(result.cost)} (~${result.order.leadMinutes} min).`;
+    }
+  } else if ((action.kind === 'price-up' || action.kind === 'price-down') && def) {
+    const entry = storeInventoryEntry(state, action.storeId);
+    const current = entry?.products?.[action.productId]?.price ?? 0;
+    const next = current * (action.kind === 'price-up' ? 1.1 : 0.9);
+    result = setProductPrice(state, action.storeId, action.productId, next, now);
+    if (result.ok) successText = `Preço ajustado para R$ ${result.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} — a demanda responde na hora.`;
+  } else if (action.kind === 'promo') {
+    result = startStorePromo(state, action.storeId, action.discount, now);
+    if (result.ok) successText = `Promoção de −${Math.round(action.discount * 100)}% ativa por 30 min de jogo em ${def?.name ?? 'loja'}: preço menor, demanda maior.`;
+  } else if (action.kind === 'auto') {
+    result = setAutoRestock(state, action.storeId, { enabled: action.enabled }, now);
+    if (result.ok) successText = action.enabled
+      ? `Reposição automática ligada em ${def?.name}: pede sozinha abaixo do mínimo, respeitando saldo e capacidade.`
+      : `Reposição automática desligada em ${def?.name}: você repõe manualmente.`;
+  } else if (action.kind === 'auto-config') {
+    result = setAutoRestock(state, action.storeId, action.settings ?? {}, now);
+    if (result.ok) successText = 'Limites da reposição automática atualizados.';
+  } else if (action.kind === 'storage') {
+    result = buyStorageUpgrade(state, action.storeId, now);
+    if (result.ok) successText = `Armazenamento de ${def?.name} nível ${result.level}: +35% de capacidade de estoque.`;
+  } else if (action.kind === 'display') {
+    result = buyDisplayUpgrade(state, action.storeId, now);
+    if (result.ok) successText = `Exposição de ${def?.name} nível ${result.level}: vitrine mais bonita, demanda +2%.`;
+  }
+  if (result && !result.ok) {
+    hud.showToast(result.message ?? 'Não deu para fazer isso agora.', { error: true, ms: 5600 });
+  } else if (successText) {
+    hud.showToast(successText, { ms: 5200 });
+  }
+  refreshEconomyHud();
+  syncInventoryScene();
+  hud.setInventoryBadge(inventoryReport(state).totals.outCount);
+  syncMissions({ announce: true });
+  saveNow();
+  return result;
+}
+
 /** Ações da central financeira (Etapa 19): empréstimo/reserva com toast. */
 function financeAction(action, payload = {}) {
   accrueEconomy(state);
@@ -1204,15 +1294,16 @@ function marketingBaseline(report = computeEconomy(state)) {
   const groupSalesPerMin = {};
   for (const store of report.stores) {
     categorySalesPerMin[store.category] = (categorySalesPerMin[store.category] ?? 0)
-      + store.salesPerMin;
+      + store.salesPerMin - store.cogsPerMin;
     const group = attractionMetaOf(store.typeId)?.group;
     if (group) groupSalesPerMin[group] = (groupSalesPerMin[group] ?? 0) + store.salesPerMin;
   }
   return {
     trafficPerMin: report.footTrafficPerMin,
     customersPerMin: report.totals.customersPerMin,
-    grossPerMin: report.totals.grossPerMin,
-    salesPerMin: report.totals.salesPerMin,
+    // Contribuição após mercadoria (Etapa 20): estimativa honesta.
+    grossPerMin: report.totals.grossPerMin - report.totals.cogsPerMin,
+    salesPerMin: report.totals.salesPerMin - report.totals.cogsPerMin,
     categorySalesPerMin,
     groupSalesPerMin,
     potentialCustomersPerMin: report.stores.reduce(
@@ -2869,7 +2960,7 @@ function evaluateAutoQuality(fps, now = performance.now()) {
 }
 
 // ── Tutorial, guia de objetivo e descoberta (polimento) ───────────────────
-function guidanceRoute(route, departmentId = null) {
+function guidanceRoute(route, departmentId = null, storeId = null) {
   if (!hudRef) return;
   if (route === 'construir') {
     recordTutorialAction(state, 'open-build');
@@ -2903,6 +2994,8 @@ function guidanceRoute(route, departmentId = null) {
     hud.openAdministrationPanel({ tab: 'qualidade', departmentId: null });
   } else if (route === 'financas') {
     hud.openFinancePanel();
+  } else if (route === 'estoque') {
+    hud.openInventoryPanel({ storeId });
   } else if (route === 'shopping') {
     hud.openMallPanel();
   } else if (route === 'reputacao') {
@@ -3066,7 +3159,7 @@ const hud = createHud(document.getElementById('hud'), {
     hud.showToast('Tutorial pulado. Você pode rever em Configurações.', { ms: 4200 });
   },
   onTutorialGo: (step) => guidanceRoute(step.target),
-  onObjectiveRoute: (objective) => guidanceRoute(objective.route, objective.departmentId),
+  onObjectiveRoute: (objective) => guidanceRoute(objective.route, objective.departmentId, objective.storeId),
   onDiscoveryRoute: (notice) => guidanceRoute(notice.route, notice.departmentId),
   onActionOpened: (id) => {
     const actionById = {
@@ -3103,6 +3196,8 @@ const hud = createHud(document.getElementById('hud'), {
   onFloorAction: floorAction,
   onBuyArchitecture: buyArchitectureAction,
   getFinanceReport: financeReport,
+  getInventoryReport: () => inventoryReport(state, computeEconomy(state)),
+  onInventoryAction: inventoryAction,
   onFinanceAction: financeAction,
   onFinanceRoute: financeRoute,
   getInfrastructureReport: infrastructureReport,
@@ -3379,6 +3474,14 @@ function economyTick() {
   // ~15 s (ações como comprar/coletar atualizam na hora) para os botões de
   // melhoria offline não serem desanexados do DOM no meio do clique.
   if (economySaveCounter % 30 === 0) hud.updateFinancePanel();
+  if (economySaveCounter % 4 === 0) {
+    hud.updateInventoryPanel();
+    hud.setInventoryBadge(inventoryReport(state).totals.outCount);
+    syncInventoryScene();
+  }
+  if (result.deliveries > 0) {
+    hud.showToast(`Entrega recebida: ${result.deliveries} pedido(s) de estoque chegaram às lojas.`, { ms: 4200 });
+  }
   if (hud.isReputationOpen() && economySaveCounter % 4 === 0) hud.updateReputationPanel();
   if (hud.isExpansionOpen() && economySaveCounter % 6 === 0) hud.updateExpansionPanel();
   syncParkingScene();
@@ -3507,7 +3610,7 @@ function screenPosition(x, y, z) {
 }
 
 window.__SHOPPING_EMPIRE__ = {
-  version: '0.19.0-etapa19',
+  version: '0.20.0-etapa20',
   guidanceReport: () => syncGuidance(),
   restartTutorial: () => { restartTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
   skipTutorial: () => { skipTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
@@ -3582,6 +3685,9 @@ window.__SHOPPING_EMPIRE__ = {
   },
   economyReport: financeReport,
   openFinance: (tab = null) => hud.openFinancePanel(tab),
+  openInventory: (options = {}) => hud.openInventoryPanel(options),
+  inventoryReport: () => inventoryReport(state, computeEconomy(state)),
+  inventoryAction,
   financeAction,
   financeReport: (options) => financeReport(options),
   openStaff: (storeId = null) => hud.openStaffPanel(storeId),
@@ -3797,6 +3903,21 @@ window.__SHOPPING_EMPIRE__ = {
       panelOpen: hud.isFinanceOpen(),
     },
     stores: state.stores.map((s) => ({ ...s })),
+    inventory: (() => {
+      const report = inventoryReport(state, computeEconomy(state));
+      return {
+        totals: report.totals, stats: report.stats,
+        stores: report.stores.map((store) => ({
+          storeId: store.storeId, name: store.name, fillRatio: store.fillRatio,
+          lowCount: store.lowCount, outCount: store.outCount,
+          auto: store.auto, products: store.products,
+        })),
+        orders: report.orders,
+        suppliers: report.suppliers.map((s) => ({ id: s.id, unlocked: s.unlocked })),
+        panelOpen: hud.isInventoryOpen(),
+        scene: world.inventoryDisplayState(),
+      };
+    })(),
     freeLots: freeLots(state, activeFloor).map((l) => l.id),
     activeFloor,
     architecture: architectureReport(),

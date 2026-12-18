@@ -60,7 +60,7 @@ test('cálculo de 1h: decomposição honesta a partir da economia real', () => {
   approx(calc.efficiency, 0.55, 0.001);
   approx(calc.gross, econ.totals.grossPerMin * 60);
   approx(calc.expenses, econ.totals.expensesPerMin * 60);
-  approx(calc.netOnline, econ.totals.netPerMin * 60);
+  approx(calc.netOnline, econ.totals.cashNetPerMin * 60);
   approx(calc.net, calc.netOnline * 0.55);
   assert.ok(calc.net > 0 && calc.net < calc.netOnline, 'relevante, mas presente rende mais');
   // A decomposição fecha: bruta − despesas − ajuste = lucro final.
@@ -168,12 +168,15 @@ test('retorno após 1h: pendente única, coleta credita uma vez só', () => {
   assert.equal(prepared.showPanel, true);
   assert.equal(prepared.created, true);
   assert.ok(prepared.pending.net > 0);
-  assert.equal(state.stats.money, moneyBefore, 'pendente ainda não creditou');
+  // Etapa 20: a recompensa ainda não creditou, mas a reposição feita na
+  // ausência já foi paga de verdade (pedido ao fornecedor).
+  approx(state.stats.money, moneyBefore - (prepared.pending.supplyCost ?? 0), 0.01,
+    'pendente ainda não creditou; abastecimento da ausência já pago');
 
   const customersBefore = state.missions.stats.customersServed;
   const collected = collectOfflineEarnings(state, HOUR);
   assert.equal(collected.ok, true);
-  approx(state.stats.money, moneyBefore + prepared.pending.net);
+  approx(state.stats.money, moneyBefore - (prepared.pending.supplyCost ?? 0) + prepared.pending.net);
   approx(ledgerTotals(state.economy).totalOfflineEarnings, prepared.pending.net);
   approx(
     state.missions.stats.customersServed,
@@ -185,7 +188,7 @@ test('retorno após 1h: pendente única, coleta credita uma vez só', () => {
 
   const again = collectOfflineEarnings(state, HOUR);
   assert.equal(again.ok, false, 'clique duplo não duplica');
-  approx(state.stats.money, moneyBefore + prepared.pending.net);
+  approx(state.stats.money, moneyBefore - (prepared.pending.supplyCost ?? 0) + prepared.pending.net);
 });
 
 test('fechar sem coletar: reabrir mantém a mesma recompensa, sem somar', () => {
@@ -224,12 +227,12 @@ test('ausência curta credita em silêncio; recarregamento rápido não credita'
   assert.equal(silent.status, 'collected-silent');
   assert.equal(silent.showPanel, false);
   assert.ok(silent.collected.net > 0);
-  approx(state.stats.money, moneyBefore + silent.collected.net);
+  approx(state.stats.money, moneyBefore - (silent.collected.supplyCost ?? 0) + silent.collected.net);
   assert.equal(state.offline.pending, null);
 
   const quick = prepareOfflineAbsence(state, 3 * MIN, 3 * MIN + 10000, 'retorno');
   assert.equal(quick.status, 'none');
-  approx(state.stats.money, moneyBefore + silent.collected.net);
+  approx(state.stats.money, moneyBefore - (silent.collected.supplyCost ?? 0) + silent.collected.net);
 });
 
 test('relógio voltando, futuro e ausência absurda são validados', () => {
@@ -271,7 +274,7 @@ test('migração v8 → v14: sem ganho retroativo pelo tempo anterior', () => {
   raw.updatedAt = 0;
   const now = 7 * 24 * HOUR;
   const loaded = sanitizeState(raw, now);
-  assert.equal(loaded.version, 19);
+  assert.equal(loaded.version, 20);
   assert.equal(loaded.offline.lastAccessAt, now);
   assert.equal(loaded.offline.pending, null);
   assert.equal(loaded.offline.capLevel, 0);
@@ -299,7 +302,7 @@ test('save adulterado: pendente limitada ao que o shopping produziria no teto', 
   assert.ok(pending);
   assert.equal(pending.countedMs, 24 * HOUR);
   const econ = computeEconomy(loaded);
-  const maxNet = econ.totals.netPerMin * 24 * 60
+  const maxNet = econ.totals.cashNetPerMin * 24 * 60
     * ECONOMY_CONFIG.offline.efficiencyCap;
   assert.ok(pending.net <= maxNet + 0.01, `${pending.net} <= ${maxNet}`);
   assert.ok(pending.efficiency <= ECONOMY_CONFIG.offline.efficiencyCap);

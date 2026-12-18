@@ -80,7 +80,9 @@ test('lucro positivo em todos os cenários e lojas + estacionamento = total', ()
     const sumExp = report.stores.reduce((a, s) => a + s.expensesPerMin, 0);
     approx(sumNet + report.totals.parkingPerMin - report.totals.administrationPerMin,
       report.totals.netPerMin, 0.001);
+    // Etapa 20: bruto − despesas − custo de mercadoria = líquido verdadeiro.
     approx(sumGross + report.totals.parkingPerMin - sumExp
+      - report.totals.cogsPerMin
       - report.totals.administrationPerMin, report.totals.netPerMin, 0.001);
     for (const store of report.stores) {
       assert.ok(store.netPerMin > 0, `${store.name} em ${ids.join('+')}`);
@@ -99,7 +101,8 @@ test('ritmo: com 3–4 lojas, a próxima loja junta em dezenas de minutos', () =
   const base = stateWith(['cafeteria']);
   for (const def of STORE_CATALOG) {
     const estimate = estimateCandidate(base, def.id);
-    const payback = def.cost / estimate.netPerMin;
+    // Etapa 20: payback honesto inclui o custo de mercadoria da cesta.
+    const payback = def.cost / estimate.economicNetPerMin;
     assert.ok(payback >= 30 && payback <= 130, `${def.name}: payback ${payback.toFixed(0)} min`);
   }
 });
@@ -158,7 +161,9 @@ test('aluguel varia por categoria, nível e valor comercial, separado das vendas
 
 test('tick credita pelo tempo real, sem duplicar e sem ganho com relógio voltando', () => {
   const state = stateWith(['cafeteria'], { now: 1000000 });
-  const netPerMin = computeEconomy(state).totals.netPerMin;
+  // Etapa 20: o caixa do tick é o líquido antes do abastecimento (o custo
+  // de mercadoria sai nos pedidos); netPerMin já é o lucro verdadeiro.
+  const netPerMin = computeEconomy(state).totals.cashNetPerMin;
 
   const first = accrueEconomy(state, 1000000 + 60000); // +1 minuto
   approx(first.net, netPerMin);
@@ -202,8 +207,8 @@ test('construir deduz pelo mesmo livro-caixa e a loja nova já fatura', () => {
   assert.equal(state.stats.money, 25000 - 5500);
   assert.equal(state.economy.totalConstruction, 5500);
   assert.equal(built.store.employees, 3);
-  const after = computeEconomy(state).totals.netPerMin;
-  assert.ok(after > before, 'shopping fatura mais com a loja nova');
+  const after = computeEconomy(state).totals.cashNetPerMin;
+  assert.ok(computeEconomy(state).totals.netPerMin > before, 'shopping fatura mais com a loja nova');
   const tick = accrueEconomy(state, 60000);
   assert.equal(tick.perStore.length, 2);
   approx(state.stats.money, 19500 + after);

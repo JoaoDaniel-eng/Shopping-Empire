@@ -1159,3 +1159,76 @@ escala de porte em grupo interno não regrediram o LOD.
   servidor local: abas, empréstimo e reserva pela interface durante
   ticks, filtro de histórico, gráfico, persistência, mobile, zero erros
   de console; capturas `screenshots/etapa19-*.png`).
+
+### Etapa 20 — Produtos, estoque e abastecimento
+
+- **Catálogo** (`src/data/productsConfig.js`): 132 produtos fictícios para
+  os 31 estabelecimentos que vendem mercadoria/insumo (4 por loja, 6 por
+  âncora, último premium no nível 3 da loja); 11 atrações seguem só com
+  ingresso (sem duplicar receita) e serviços usam insumos leves. Cada
+  categoria tem custo-base (% do preço), fator de cesta e elasticidade:
+  Alimentação 40%/1,40, Moda 42%/1,45, Tecnologia 48%/1,62, Beleza
+  36%/1,31, Lazer 38%/1,35, Serviços 30%/1,20, Casa & Mercado 42%/1,55,
+  Saúde & Bem-estar 38%/1,35. O ticket médio é decomposto no mix (share ×
+  preço relativo): estoque cheio + preço padrão rende ticket × fator de
+  cesta, e o custo da mercadoria (COGS) sai dessa receita — contribuição
+  de 84–90% da antiga, sem somar receita nova à genérica.
+- **Sistema** (`src/systems/inventory.js`): estado `state.inventory`
+  (estoque/preço/vendidos/comprados/consumo médio por produto e loja,
+  automação, armazenamento/exposição, promoção, histórico; pedidos com
+  seq idempotente; estatísticas). Capacidade = porte×14 espaço (+8%/nível
+  da loja, +35%/nível de armazenamento até 5); alvo por produto segue
+  share/espaço. 8 fornecedores fictícios (preço 85–112% do custo-base,
+  prazo 2–18 min de jogo, capacidade 400–2.000 un/pedido, confiabilidade
+  90–98% com atraso determinístico) desbloqueiam por nível/lojas/
+  reputação. Pedido corta por espaço livre (inclui pendentes), capacidade
+  do fornecedor e saldo gastável; pago uma vez (livro-caixa
+  `totalSupplyCosts` + evento financeiro `estoque`), entrega idempotente
+  pelo status. Reposição automática (padrão ligada, mínimo 30%/alvo
+  75%/teto 95%) escolhe o melhor fornecedor desbloqueado, escala pelo
+  saldo e registra `sem-saldo` em vez de comprar fiado. Equipe/gerente
+  negociam até 8% e antecipam o ponto de reposição. Preço ajustável
+  40–300% do padrão; promoção da loja −10/−20/−30% por 30 min entra no
+  preço efetivo. Exposição até nível 3 = +2% demanda/nível.
+- **Economia** (`src/systems/economy.js`): `computeEconomy(state, config,
+  now)` usa o relógio do estado (`economy.lastAccrualAt`) — contratos,
+  eventos, marketing e promoções expiram no tempo injetado, não no relógio
+  de parede (causa raiz dos 2 testes comerciais que falhavam após as
+  16:00 UTC). Loja com produtos vende pela cesta (`inventoryBasket`:
+  demanda por preço/elasticidade, esgotado = 0, satisfação −12×fração
+  indisponível no máximo); `netPerMin` é lucro após COGS,
+  `cashNetPerMin` é caixa antes da compra de estoque e `cogsPerMin` a
+  taxa de custo — projeções/payback/simulação usam o lucro real, o caixa
+  só sai no pedido. `accrueEconomy` roda em subpassos de até 1 min de
+  jogo: entrega → economia → consumo limitado ao estoque → crédito →
+  reposição → entrega; atribuição de marketing sobre contribuição.
+- **Offline** (`src/systems/offline.js` + `simulateInventoryOffline`):
+  ausência consome estoque, recebe entregas e repõe em blocos dentro do
+  teto/eficiência, com gasto limitado ao saldo + ganho do período;
+  pendência guarda `supplyCost`/`lostRevenue` e coletar não reaplica nada.
+- **Interface/cena** (`src/ui/inventoryPanel.js`, HUD, `src/scene/
+  inventoryDisplay.js` + `world.setInventoryDisplay`): painel Estoque com
+  4 abas e filtros, atualização no lugar via `data-inv-live` (sem remontar
+  a cada tick nem apagar campo em edição), selo de esgotados no botão.
+  Expositor 3D por loja (prateleira/vitrine/arara+manequins/balcão/
+  geladeira/freezer) com itens ∝ estoque, placa vermelha quando vazio e
+  marquise dourada por nível de exposição; mesclado por material, some no
+  LOD distante e só reconstrói quando o balde de enchimento muda.
+- **Save v20**: `state.inventory` + `totalSupplyCosts`. Save antigo migra
+  com estoque inicial incluso (75% do alvo) e reposição ligada, sem custo
+  retroativo; saneamento limita quantidades à capacidade, dedupe pedidos
+  e nunca deixa estoque negativo.
+- **Missões/guia/marketing**: categoria de conquistas Estoque e
+  abastecimento (6 novas, 93 no total), diária de produtos vendidos
+  elegível, guia aponta esgotado/sem-saldo; retorno de campanha medido
+  sobre contribuição e custos de campanha recalibrados (~×0,82).
+- **Verificação**: `tests/inventory.test.js` (12 testes: catálogo/mix,
+  construir e desbloquear, comprar/entregar sem duplicar, visitantes
+  vendendo, esgotar, reposição automática e sem-saldo, financeiro sem
+  duplicar, preço/promoção, fornecedores, offline, save v20/migração,
+  armazenamento/exposição) e `scripts/verify-etapa20.mjs` (headless
+  arquivo único + servidor local: cena cheia/vazia, painel, pedido e preço
+  pela interface, fornecedores, pedidos, persistência, mobile, draw calls
+  com shopping desenvolvido, zero erros de console; capturas
+  `screenshots/etapa20-*.png`). Simulação: 2ª loja 6 min, 3ª 11 min,
+  nível 2 aos 13 min, expansão aos 21 min, 1º andar aos 156 min.

@@ -83,6 +83,12 @@
 //   contratos/âncoras), `contract` por loja (opção, condições e prazo) e
 //   `economy.totalContractFees`. Save anterior migra ganhando marca/porte/
 //   prestígio das lojas existentes, SEM contrato retroativo obrigatório.
+// - v20 (Etapa 20): + `inventory` (produtos/estoque/preços por loja,
+//   fornecedores, pedidos pendentes/entregues, reposição automática,
+//   promoções, melhorias de armazenamento/exposição e histórico) e
+//   `economy.totalSupplyCosts`. Save anterior migra com estoque inicial
+//   incluso em cada loja e reposição automática ligada — sem custo
+//   retroativo, sem perder lojas/dinheiro/progresso.
 // - v19 (Etapa 19): + `finance` (histórico de movimentações com baldes de
 //   operação e arquivamento, empréstimos/parcelas, reservas com objetivo,
 //   investimentos registrados e estatísticas financeiras) e
@@ -139,11 +145,14 @@ import {
 import {
   createFinanceState, sanitizeFinanceState,
 } from '../systems/financeCore.js';
+import {
+  createInventoryState, ensureAllStoreInventory, sanitizeInventoryState,
+} from '../systems/inventory.js';
 
 export { formatMoney };
 
 export const SAVE_KEY = 'shopping-empire-save';
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 
 export function createInitialState(now = Date.now()) {
   const state = {
@@ -168,12 +177,14 @@ export function createInitialState(now = Date.now()) {
     guidance: createGuidanceState(), // tutorial/descobertas (polimento)
     commercial: createCommercialState(), // marcas/contratos/âncoras (Etapa 18)
     finance: createFinanceState(now), // finanças avançadas (Etapa 19)
+    inventory: createInventoryState(), // produtos/estoque (Etapa 20)
     offline: createOfflineState(now), // ganhos offline (Prompt 10)
     createdAt: now,
     updatedAt: now,
   };
   // Missões/conquistas (Prompt 08): contadores zerados numa partida nova;
   // as diárias do dia nascem na abertura, escaladas pela economia real.
+  ensureAllStoreInventory(state, now);
   sanitizeMissionState(state, null);
   // Reputação (Prompt 09): shopping novo nasce "Local", com a pontuação
   // derivada do estado inicial (só o Café Aurora aberto).
@@ -289,7 +300,7 @@ export function sanitizeLedger(rawLedger, stores, rawState, now = Date.now()) {
       'totalDepartmentSalaries', 'totalDepartmentOperations',
       'totalAdministration', 'totalMarketingCosts', 'totalMarketingRevenue',
       'totalOperationalQualityCosts', 'totalOperationalQualityOperations', 'totalContractFees',
-      'totalLoanReceived', 'totalLoanPayments', 'totalLoanInterest',
+      'totalLoanReceived', 'totalLoanPayments', 'totalLoanInterest', 'totalSupplyCosts',
     ]) {
       const value = total(rawLedger[key]);
       if (value !== null) ledger[key] = value;
@@ -465,6 +476,14 @@ export function sanitizeState(raw, now = Date.now()) {
   sanitizeFinanceState(
     base,
     isFiniteNumber(raw.version) && raw.version >= 19 ? raw.finance : null,
+    now,
+  );
+  // Produtos/estoque (Etapa 20): só save v20 traz o bloco; save anterior
+  // migra com estoque inicial incluso e reposição ligada, sem custo
+  // retroativo. Depois das lojas/finanças (capacidade e saldo conhecidos).
+  sanitizeInventoryState(
+    base,
+    isFiniteNumber(raw.version) && raw.version >= 20 ? raw.inventory : null,
     now,
   );
   if (isFiniteNumber(raw.createdAt)) base.createdAt = raw.createdAt;

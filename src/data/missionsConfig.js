@@ -76,6 +76,13 @@ export const METRIC_FORMAT = {
   installmentsPaid: 'count',
   investmentsMade: 'count',
   financeHealthScore: 'count',
+  // Etapa 20: produtos, estoque e abastecimento.
+  productsSold: 'count',
+  supplyOrders: 'count',
+  deliveriesReceived: 'count',
+  productRevenue: 'money',
+  autoRestocks: 'count',
+  storageUpgrades: 'count',
 };
 
 // ── Missões principais (sequência guiada, 20) ────────────────────────────────
@@ -217,6 +224,7 @@ export const ACHIEVEMENT_CATEGORIES = [
   { id: 'qualidade', label: 'Segurança, limpeza e manutenção', icon: 'shield' },
   { id: 'comercial', label: 'Marcas, contratos e âncoras', icon: 'store' },
   { id: 'financas', label: 'Finanças e crédito', icon: 'money' },
+  { id: 'estoque', label: 'Produtos e estoque', icon: 'store' },
 ];
 
 export const ACHIEVEMENTS = [
@@ -672,6 +680,37 @@ export const ACHIEVEMENTS = [
     title: 'Saúde financeira excelente', description: 'Alcance saúde financeira 95/100 na central financeira (margem, caixa, reserva e sem dívida pesada).',
     metric: 'financeHealthScore', target: 95, reward: { money: 10000, xp: 140 },
   },
+  // Produtos, estoque e abastecimento (Etapa 20)
+  {
+    id: 'primeiro-pedido', category: 'estoque', icon: 'store',
+    title: 'Primeiro pedido', description: 'Faça seu primeiro pedido a um fornecedor (manual ou pela reposição automática).',
+    metric: 'supplyOrders', target: 1, reward: { money: 800, xp: 25 },
+  },
+  {
+    id: 'prateleiras-cheias', category: 'estoque', icon: 'check',
+    title: 'Prateleiras cheias', description: 'Receba 10 entregas de fornecedores.',
+    metric: 'deliveriesReceived', target: 10, reward: { money: 3000, xp: 70 },
+  },
+  {
+    id: 'mil-produtos', category: 'estoque', icon: 'bolt',
+    title: 'Mil produtos vendidos', description: 'Venda 1.000 produtos nas lojas do shopping.',
+    metric: 'productsSold', target: 1000, reward: { money: 2500, xp: 60 },
+  },
+  {
+    id: 'maquina-de-vendas', category: 'estoque', icon: 'trophy',
+    title: 'Máquina de vendas', description: 'Venda 25.000 produtos nas lojas do shopping.',
+    metric: 'productsSold', target: 25000, reward: { money: 15000, xp: 220 },
+  },
+  {
+    id: 'reposicao-inteligente', category: 'estoque', icon: 'target',
+    title: 'Reposição inteligente', description: 'Complete 25 pedidos pela reposição automática.',
+    metric: 'autoRestocks', target: 25, reward: { money: 6000, xp: 110 },
+  },
+  {
+    id: 'estoque-ampliado', category: 'estoque', icon: 'expand',
+    title: 'Estoque ampliado', description: 'Compre 5 melhorias de armazenamento ou exposição.',
+    metric: 'storageUpgrades', target: 5, reward: { money: 8000, xp: 130 },
+  },
 ];
 
 export const achievementById = (id) => ACHIEVEMENTS.find((a) => a.id === id) ?? null;
@@ -753,6 +792,12 @@ export const DAILY_TEMPLATES = [
     scale: { kind: 'grossPerMin', minutes: 10, min: 500 },
     requires: 'reservePossible',
     describe: (t) => `Guarde ${t} numa reserva hoje.`,
+  },
+  {
+    id: 'estoque-facil', difficulty: 'facil', icon: 'store',
+    title: 'Prateleira do dia', metric: 'productsSold',
+    scale: { kind: 'customersPerMin', minutes: 8, min: 40 },
+    describe: (target) => `Venda ${target} produtos nas lojas hoje.`,
   },
   {
     id: 'satisfacao-facil', difficulty: 'facil', icon: 'reputation',

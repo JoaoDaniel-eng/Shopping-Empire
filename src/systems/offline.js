@@ -30,6 +30,7 @@ import { ECONOMY_CONFIG } from '../data/economyConfig.js';
 import { computeEconomy } from './economy.js';
 import { administrationEffects } from './administration.js';
 import { recordFinanceEvent, spendableMoney } from './financeCore.js';
+import { simulateInventoryOffline } from './inventory.js';
 
 const OFF = ECONOMY_CONFIG.offline;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -201,8 +202,18 @@ export function calculateOfflineEarnings(state, fromMs, toMs, report = null) {
 
   const gross = Math.max(0, t.grossPerMin) * minutes;
   const expenses = Math.max(0, t.expensesPerMin) * minutes;
-  const netOnline = t.netPerMin * minutes;
-  const net = Math.max(0, netOnline) * efficiency;
+  // Etapa 20: o offline credita o caixa operacional (antes do
+  // abastecimento); o custo de mercadoria sai nos pedidos de reposição
+  // feitos na ausência, e prateleira esgotada reduz as vendas de verdade.
+  const cashNetPerMin = t.cashNetPerMin ?? t.netPerMin;
+  const netOnline = cashNetPerMin * minutes;
+  const netBeforeStock = Math.max(0, netOnline) * efficiency;
+  const inventorySim = simulateInventoryOffline(state, {
+    minutes, efficiency, report: econ, fromMs: validFrom, now: validTo,
+    availableCash: spendableMoney(state) + netBeforeStock, apply: false,
+  });
+  const lostAdjustment = Math.min(netBeforeStock, inventorySim.lostRevenue);
+  const net = netBeforeStock - lostAdjustment;
   // Componentes creditados no livro-caixa proporcionais ao lucro final:
   // vendas + aluguel − despesas = lucro coletado, sem inflar receita.
   const scale = netOnline > 0 ? net / netOnline : 0;
@@ -220,13 +231,19 @@ export function calculateOfflineEarnings(state, fromMs, toMs, report = null) {
     efficiencyDetail,
     grossPerMin: t.grossPerMin,
     expensesPerMin: t.expensesPerMin,
-    netPerMin: t.netPerMin,
+    netPerMin: cashNetPerMin,
+    economicNetPerMin: t.netPerMin,
+    supplyCost: inventorySim.supplyCost,
+    lostRevenue: round2(lostAdjustment),
+    unitsSold: inventorySim.unitsSold,
+    deliveries: inventorySim.deliveries,
+    restockOrders: inventorySim.ordersPlaced,
     gross: round2(gross),
     expenses: round2(expenses),
     netOnline: round2(netOnline),
     efficiencyAdjustment: round2(Math.max(0, gross - expenses - net)),
     net: round2(net),
-    sales: round2(Math.max(0, t.salesPerMin) * minutes * scale),
+    sales: round2(Math.max(0, Math.max(0, t.salesPerMin) * minutes * scale - lostAdjustment)),
     rent: round2(Math.max(0, t.rentPerMin) * minutes * scale),
         parking: round2(Math.max(0, t.parkingPerMin ?? 0) * minutes * scale),
     salaries: round2(Math.max(0, t.salariesPerMin) * minutes * scale),
@@ -268,6 +285,11 @@ function pendingFromCalculation(calc, source, now) {
     customersServed: calc.customersServed,
     attractionRevenue: calc.attractionRevenue ?? 0,
     attractionVisitors: calc.attractionVisitors ?? 0,
+    supplyCost: calc.supplyCost ?? 0,
+    lostRevenue: calc.lostRevenue ?? 0,
+    unitsSold: calc.unitsSold ?? 0,
+    deliveries: calc.deliveries ?? 0,
+    restockOrders: calc.restockOrders ?? 0,
   };
 }
 
@@ -367,7 +389,28 @@ export function prepareOfflineAbsence(state, fromMs, now = Date.now(), source = 
     };
   }
   const calc = calculateOfflineEarnings(state, fromMs, now);
-  if (calc.absenceMs < OFF.silentMinMs || calc.net <= 0) {
+  // Etapa 20: aplica de verdade o estoque da ausência (consumo, entregas
+  // e reposição paga) uma única vez, junto da recompensa pendente.
+  if (calc.absenceMs >= OFF.silentMinMs && calc.countedMinutes > 0) {
+    const econ = computeEconomy(state);
+    const applied = simulateInventoryOffline(state, {
+      minutes: calc.countedMinutes, efficiency: calc.efficiency,
+      report: econ, fromMs: calc.fromMs, now,
+      availableCash: spendableMoney(state) + calc.net + (calc.lostRevenue ?? 0),
+      apply: true,
+    });
+    calc.supplyCost = applied.supplyCost;
+    calc.unitsSold = applied.unitsSold;
+    calc.deliveries = applied.deliveries;
+    calc.restockOrders = applied.ordersPlaced;
+    const lostAdjustment = Math.min(
+      calc.net + (calc.lostRevenue ?? 0), applied.lostRevenue,
+    );
+    calc.net = round2(Math.max(0, calc.net + (calc.lostRevenue ?? 0) - lostAdjustment));
+    calc.lostRevenue = round2(lostAdjustment);
+    calc.sales = round2(Math.max(0, calc.sales + (calc.lostRevenue ?? 0) - lostAdjustment));
+  }
+  if (calc.absenceMs < OFF.silentMinMs || (calc.net <= 0 && !(calc.supplyCost > 0))) {
     resetClocks(state, now);
     return {
       status: calc.clockAdjusted && calc.absenceMs === 0 ? 'clock-adjusted' : 'none',
@@ -460,6 +503,7 @@ export function offlineReport(state, report = null) {
     ? OFF.capUpgradeCosts[capLevel] : null;
   const efficiencyNextCost = efficiencyLevel < OFFLINE_EFFICIENCY_MAX_LEVEL
     ? OFF.efficiencyUpgradeCosts[efficiencyLevel] : null;
+  // Estimativa honesta: lucro verdadeiro (após mercadoria) × eficiência.
   const perHour = Math.max(0, econ.totals.netPerMin) * 60 * efficiencyDetail.efficiency;
   return {
     capLevel,
@@ -524,7 +568,7 @@ export function sanitizeOfflineState(state, raw, now = Date.now(), report = null
       0, capMs,
     );
     const minutes = countedMs / 60000;
-    const netOnline = t.netPerMin * minutes;
+    const netOnline = (t.cashNetPerMin ?? t.netPerMin) * minutes;
     // Teto do que o shopping produziria: lucro online do período × teto de
     // eficiência. Acima disso, a pendente é cortada (save adulterado).
     const maxNet = Math.max(0, netOnline) * OFF.efficiencyCap;
@@ -569,6 +613,11 @@ export function sanitizeOfflineState(state, raw, now = Date.now(), report = null
     // Ingressos das atrações (Etapa 14): parte das vendas, proporcional.
     attractionRevenue: round2(Math.max(0, t.attractionRevenuePerMin ?? 0) * minutes * scale),
     attractionVisitors: round2(Math.max(0, t.attractionVisitorsPerMin ?? 0) * minutes * scale),
+        supplyCost: clamp(round2(rawPending.supplyCost ?? 0), 0, 1e12),
+        lostRevenue: clamp(round2(rawPending.lostRevenue ?? 0), 0, 1e12),
+        unitsSold: clamp(round2(rawPending.unitsSold ?? 0), 0, 1e12),
+        deliveries: clamp(Math.round(rawPending.deliveries ?? 0), 0, 1e6),
+        restockOrders: clamp(Math.round(rawPending.restockOrders ?? 0), 0, 1e6),
       };
       offline.pending.efficiencyAdjustment = round2(Math.max(
         0, offline.pending.gross - offline.pending.expenses - net,

@@ -15,6 +15,7 @@ import { EXPANSIONS, SECTORS } from '../data/expansionConfig.js';
 import { FLOOR_UNLOCKS, floorLabel } from '../data/floorsConfig.js';
 import { attractionMetaOf } from '../data/entertainmentConfig.js';
 import { brandOf, brandTierOf, isAnchorType } from '../data/commercialConfig.js';
+import { inventoryAlerts } from './inventory.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const finite = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback);
@@ -500,6 +501,22 @@ export function nextObjective(state, missionReportData = null, now = Date.now())
         ? 'mora com teto · novo crédito bloqueado até pagar'
         : `vence em ${minutes} min de jogo · débito automático`,
       route: 'financas',
+    };
+  }
+  // Etapa 20: produto esgotado sem pedido a caminho (ou reposição sem
+  // saldo) vira objetivo acionável — um alerta só, sem spam.
+  const stockAlert = inventoryAlerts(state, now)[0];
+  if (stockAlert) {
+    return {
+      id: stockAlert.id,
+      kind: 'estoque',
+      eyebrow: stockAlert.kind === 'sem-saldo' ? 'Reposição sem saldo' : 'Produto esgotado',
+      title: stockAlert.title,
+      description: stockAlert.detail,
+      progress: 0.15,
+      progressLabel: stockAlert.detail,
+      route: 'estoque',
+      storeId: stockAlert.storeId,
     };
   }
   const candidates = unlockCandidates(state);

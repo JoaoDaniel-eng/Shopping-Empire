@@ -62,6 +62,11 @@ import {
 import {
   drawReserveForObligations, recordContinuous,
 } from './financeCore.js';
+import {
+  consumeInventory, ensureAllStoreInventory, inventoryBasket,
+  processDeliveries, syncAutoRestock,
+} from './inventory.js';
+import { INVENTORY_CONFIG } from '../data/productsConfig.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -99,6 +104,7 @@ export function createLedger(now = Date.now()) {
     totalLoanReceived: 0, // principal de empréstimos recebido (Etapa 19; não é receita)
     totalLoanPayments: 0, // parcelas/quitações pagas (Etapa 19)
     totalLoanInterest: 0, // parte de juros dentro dos pagamentos (Etapa 19)
+    totalSupplyCosts: 0, // abastecimento de estoque pago a fornecedores (Etapa 20)
     lastAccrualAt: now, // marco do último crédito (tempo real)
     lastSeenAt: now, // último instante com o jogador presente (offline)
   };
@@ -107,7 +113,8 @@ export function createLedger(now = Date.now()) {
 /** Totais derivados do livro-caixa (sempre consistentes entre si). */
 export function ledgerTotals(ledger) {
   const totalRevenue = ledger.totalSales + ledger.totalRent + (ledger.totalParkingRevenue ?? 0);
-  const totalExpenses = ledger.totalSalaries + ledger.totalMaintenance + ledger.totalOperational;
+  const totalExpenses = ledger.totalSalaries + ledger.totalMaintenance + ledger.totalOperational
+    + (ledger.totalSupplyCosts ?? 0);
   return {
     totalSales: ledger.totalSales,
     totalRent: ledger.totalRent,
@@ -142,6 +149,7 @@ export function ledgerTotals(ledger) {
     totalLoanReceived: ledger.totalLoanReceived ?? 0,
     totalLoanPayments: ledger.totalLoanPayments ?? 0,
     totalLoanInterest: ledger.totalLoanInterest ?? 0,
+    totalSupplyCosts: ledger.totalSupplyCosts ?? 0,
     // Lucro operacional acumulado (receita − despesas do dia a dia).
     // Construção é investimento e aparece separada; saldo ≈ inicial +
     // lucro operacional − construção (numa partida nova, exato).
@@ -149,8 +157,20 @@ export function ledgerTotals(ledger) {
   };
 }
 
+/**
+ * Instante de referência da economia: o marco do livro-caixa (atualizado a
+ * cada tick pelo accrueEconomy). Usar o relógio de parede aqui fazia
+ * contrato/evento/promoção expirarem fora do tempo de jogo do estado —
+ * projeção e resultado real divergiam quando o estado era simulado ou
+ * restaurado com outro marco (causa dos 2 testes comerciais da Etapa 18).
+ */
+export function economyNow(state) {
+  const mark = state?.economy?.lastAccrualAt;
+  return Number.isFinite(mark) && mark > 0 ? mark : Date.now();
+}
+
 /** Fluxo de clientes/min que entra no shopping com as lojas atuais. */
-export function demandTrafficPerMin(state, config = ECONOMY_CONFIG) {
+export function demandTrafficPerMin(state, config = ECONOMY_CONFIG, now = economyNow(state)) {
   const stores = state.stores ?? [];
   if (stores.length === 0) return 0;
   const categories = new Set(
@@ -174,7 +194,7 @@ export function demandTrafficPerMin(state, config = ECONOMY_CONFIG) {
   // extra ainda passa por estacionamento, capacidade e circulação.
   const temporaryTrafficFactor = Math.min(
     1 + MARKETING_CAPS.combinedTemporaryTrafficCap,
-    eventEffects(state).trafficFactor * marketingEffects(state).trafficFactor,
+    eventEffects(state, now).trafficFactor * marketingEffects(state, now).trafficFactor,
   );
   // Qualidade operacional (Etapa 17): shopping limpo/seguro/conservado
   // atrai um pouco mais; área descuidada afasta um pouco (teto −3%/+2%).
@@ -191,8 +211,8 @@ export function demandTrafficPerMin(state, config = ECONOMY_CONFIG) {
  * (Etapa 12). Vagas folgadas dão bônus pequeno, estacionamento apertado
  * reduz um pouco — um fator entre vários, com tetos claros.
  */
-export function footTrafficPerMin(state, config = ECONOMY_CONFIG) {
-  const demand = demandTrafficPerMin(state, config);
+export function footTrafficPerMin(state, config = ECONOMY_CONFIG, now = economyNow(state)) {
+  const demand = demandTrafficPerMin(state, config, now);
   if (demand <= 0) return 0;
   return demand * parkingReport(state, demand).trafficFactor;
 }
@@ -208,15 +228,15 @@ export function productivityFor(employees, staffBase, config = ECONOMY_CONFIG) {
  * Economia completa do shopping no instante atual (valores por minuto).
  * Devolve o detalhe por loja e os totais — a soma das lojas é o total.
  */
-export function computeEconomy(state, config = ECONOMY_CONFIG) {
+export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(state)) {
   const instances = (state.stores ?? []).filter((s) => storeDefById(s.typeId));
-  const demandTraffic = demandTrafficPerMin(state, config);
+  const demandTraffic = demandTrafficPerMin(state, config, now);
   const parking = parkingReport(state, demandTraffic);
   const traffic = demandTraffic * parking.trafficFactor;
   const circulation = circulationReport(state, traffic);
   const architecture = architectureEffects(state);
   const administration = administrationEffects(state);
-  const marketing = marketingEffects(state);
+  const marketing = marketingEffects(state, now);
   const quality = operationsEffects(state);
 
   // Pesos de atratividade para dividir o fluxo de clientes.
@@ -228,7 +248,7 @@ export function computeEconomy(state, config = ECONOMY_CONFIG) {
     // arquitetura cuidada aproximam (sem passar do térreo) — Etapa 13.
     // Prestígio da marca + benefício comercial do contrato (Etapa 18, tetos).
     const prestige = prestigeEffects(def.id);
-    const contract = contractEffects(inst);
+    const contract = contractEffects(inst, now);
     return Math.max(0, def.attractiveness) * upgrades.attractivenessFactor
       * floorAttractivenessFactor(state, inst.floor ?? 0)
       * prestige.weightFactor * contract.attractivenessFactor;
@@ -334,25 +354,40 @@ export function computeEconomy(state, config = ECONOMY_CONFIG) {
     // somam aos existentes sem duplicar (projeção usa o mesmo cálculo).
     const prestige = prestigeEffects(def.id);
     const clusterBonus = clusterBonusFor(state, def, lotById(inst.lotId), inst.id);
-    const contract = contractEffects(inst);
-    const salesFactor = (attractionMeta ? attractionMeta.ticketPrice : def.avgTicket)
-      * productivity
+    const contract = contractEffects(inst, now);
+    // Multiplicador comercial comum (equipe, nível, setor, decoração,
+    // prestígio, cluster, contrato, temporários com teto, administração).
+    const salesMultiplier = productivity
       * (1 + staff.ticketBonus) * (1 + staff.salesBonus)
       * upgrades.ticketFactor * sectorBonus.salesFactor * decorBonus.salesFactor
       * prestige.salesFactor * clusterBonus.salesFactor * contract.salesFactor
-      // Evento ativo (Etapa 14) + promoção/evento de marketing (Etapa 16):
-      // bônus temporários de vendas com teto combinado.
       * Math.min(
         MARKETING_CAPS.combinedTemporarySalesCap,
-        eventSalesFactor(state, def) * marketing.salesFactorFor(def),
+        eventSalesFactor(state, def, now) * marketing.salesFactorFor(def),
       )
-      // Operações comerciais (Etapa 15): produtividade com teto.
       * administration.operationsSalesFactor;
-    const salesPerMin = customersPerMin * salesFactor;
-    // Potencial: vendas se a loja atendesse no limite físico/equipe (sem
-    // depender do fluxo que chegou) — o "teto" mostrado no painel.
     const potentialCustomers = Math.min(capacityThroughput, staffThroughput);
-    const potentialSalesPerMin = potentialCustomers * salesFactor;
+    let salesPerMin;
+    let potentialSalesPerMin;
+    let basket = null;
+    if (attractionMeta) {
+      // Atração: ingresso por sessão (Etapa 14), sem produtos duplicando.
+      salesPerMin = customersPerMin * attractionMeta.ticketPrice * salesMultiplier;
+      potentialSalesPerMin = potentialCustomers * attractionMeta.ticketPrice * salesMultiplier;
+    } else {
+      // Etapa 20: a receita nasce da cesta de produtos da loja (preço ×
+      // unidades, demanda por preço, disponibilidade de estoque). É a
+      // decomposição do ticket médio — não uma receita somada à antiga.
+      basket = inventoryBasket(state, inst, def, customersPerMin, salesMultiplier, now);
+      salesPerMin = basket.salesPerMin;
+      const potentialBasket = inventoryBasket(
+        state, inst, def, potentialCustomers, salesMultiplier, now,
+      );
+      potentialSalesPerMin = potentialBasket.salesPerMin;
+      basket.potentialCogsPerMin = potentialBasket.cogsPerMin;
+    }
+    const cogsPerMin = basket?.cogsPerMin ?? 0;
+    const potentialCogsPerMin = basket?.potentialCogsPerMin ?? 0;
 
     const rentPerMin = def.cost * cat.rentRatePerMin * upgrades.rentFactor * contract.rentFactor;
     const salariesPerMin = staff.salariesPerMin;
@@ -388,7 +423,10 @@ export function computeEconomy(state, config = ECONOMY_CONFIG) {
         + contract.satisfactionPoints
         + ((inst.floor ?? 0) > 0 ? circulation.satisfactionBonus : 0)
         + clamp((productivity - 1) * sat.productivityWeight,
-          -sat.productivityBonusCap, sat.productivityBonusCap),
+          -sat.productivityBonusCap, sat.productivityBonusCap)
+        // Etapa 20: prateleira esgotada derruba a satisfação de forma
+        // gradual e proporcional à cesta indisponível (teto pequeno).
+        - (basket ? basket.unavailableShare * INVENTORY_CONFIG.stockoutSatisfactionPenalty : 0),
       sat.min, sat.max,
     );
     const expensesPerMin = salariesPerMin + maintenancePerMin + operationalShare + administrationShare;
@@ -453,6 +491,18 @@ export function computeEconomy(state, config = ECONOMY_CONFIG) {
       managerName: staff.managerName,
       salesPerMin,
       potentialSalesPerMin,
+      cogsPerMin,
+      // Líquido verdadeiro da loja: já desconta o custo de mercadoria da
+      // cesta (pago nos pedidos ao fornecedor). cashNetPerMin é o caixa
+      // operacional antes do abastecimento.
+      cashNetPerMin: salesPerMin + rentPerMin - expensesPerMin,
+      economicNetPerMin: salesPerMin + rentPerMin - expensesPerMin - cogsPerMin,
+      inventory: basket ? {
+        rows: basket.rows,
+        unavailableShare: basket.unavailableShare,
+        promo: basket.promo,
+        lockedProducts: basket.lockedProducts,
+      } : null,
       rentPerMin,
       salariesPerMin,
       maintenancePerMin,
@@ -460,8 +510,8 @@ export function computeEconomy(state, config = ECONOMY_CONFIG) {
       administrationPerMin: administrationShare,
       expensesPerMin,
       grossPerMin,
-      netPerMin: grossPerMin - expensesPerMin,
-      potentialNetPerMin: potentialSalesPerMin + rentPerMin - expensesPerMin,
+      netPerMin: grossPerMin - expensesPerMin - cogsPerMin,
+      potentialNetPerMin: potentialSalesPerMin + rentPerMin - expensesPerMin - potentialCogsPerMin,
       cost: def.cost,
     };
   });
@@ -491,8 +541,10 @@ export function computeEconomy(state, config = ECONOMY_CONFIG) {
     // Etapa 12: receita do estacionamento pago entra no bruto/líquido do
     // shopping como linha própria (complementar às lojas).
     parkingPerMin: parking.revenuePerMin,
+    cogsPerMin: sum('cogsPerMin'),
     storesNetPerMin: sum('netPerMin'),
     netPerMin: sum('netPerMin') + parking.revenuePerMin - administrationTotal - qualityTotal,
+    cashNetPerMin: sum('cashNetPerMin') + parking.revenuePerMin - administrationTotal - qualityTotal,
   };
   totals.grossPerMin += parking.revenuePerMin;
   // Etapa 14: ingressos das atrações são parte das vendas — a participação
@@ -511,6 +563,7 @@ export function computeEconomy(state, config = ECONOMY_CONFIG) {
   totals.attractions = attractionStores.length;
   totals.anchors = anchorCount(state);
   totals.activeContracts = stores.filter((s) => s.contract.active).length;
+  totals.economicNetPerMin = totals.netPerMin;
   totals.grossPerHour = totals.grossPerMin * 60;
   totals.netPerHour = totals.netPerMin * 60;
   // Satisfação média ponderada pelos clientes atendidos (reputação).
@@ -525,7 +578,7 @@ export function computeEconomy(state, config = ECONOMY_CONFIG) {
     footTrafficPerMin: traffic, demandTrafficPerMin: demandTraffic, parking,
     circulation, architecture, stores, totals,
     entertainment: entertainmentDiversity(state),
-    event: eventEffects(state),
+    event: eventEffects(state, now),
     administration,
     quality,
     commercial: {
@@ -556,7 +609,7 @@ export function estimateCandidate(state, typeId, lotId = null, config = ECONOMY_
   // Sem lote/andar alvo e tipo já aberto: devolve a unidade existente.
   // Com lote ou andar (filial), simula a nova unidade de verdade.
   if (!lotId && (floor === null || floor === 0)) {
-    const existing = computeEconomy(state, config).stores
+    const existing = computeEconomy(state, config, economyNow(state)).stores
       .find((s) => s.typeId === typeId && (s.floor ?? 0) === 0);
     if (existing) return existing;
   }
@@ -592,7 +645,7 @@ export function estimateCandidate(state, typeId, lotId = null, config = ECONOMY_
       },
     ],
   };
-  const hypotheticalReport = computeEconomy(hypothetical, config);
+  const hypotheticalReport = computeEconomy(hypothetical, config, economyNow(state));
   const estimate = hypotheticalReport.stores
     .find((s) => s.storeId === `estimativa-${typeId}`) ?? null;
   if (estimate) {
@@ -614,7 +667,7 @@ export function estimateCandidate(state, typeId, lotId = null, config = ECONOMY_
  * candidato para o quadro da loja).
  */
 export function projectStoreChange(state, storeId, mutate, config = ECONOMY_CONFIG) {
-  const before = computeEconomy(state, config);
+  const before = computeEconomy(state, config, economyNow(state));
   const beforeStore = before.stores.find((s) => s.storeId === storeId) ?? null;
   const cloned = {
     ...state,
@@ -624,7 +677,7 @@ export function projectStoreChange(state, storeId, mutate, config = ECONOMY_CONF
       ? JSON.parse(JSON.stringify(state.administration)) : state.administration,
   };
   mutate(cloned);
-  const after = computeEconomy(cloned, config);
+  const after = computeEconomy(cloned, config, economyNow(state));
   const afterStore = after.stores.find((s) => s.storeId === storeId) ?? null;
   return {
     beforeStore,
@@ -649,7 +702,8 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
   const ledger = state.economy;
   const zero = {
     elapsedMs: 0, sales: 0, rent: 0, parking: 0, gross: 0, expenses: 0, net: 0,
-    customersServed: 0, netPerMin: 0, perStore: [],
+    customersServed: 0, netPerMin: 0, perStore: [], supplyCost: 0,
+    deliveries: 0, autoOrders: 0, lostRevenue: 0, unitsSold: 0,
   };
   if (!ledger || !Number.isFinite(now)) return zero;
   if (!Number.isFinite(ledger.lastAccrualAt)) {
@@ -657,97 +711,146 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     return zero;
   }
   if (now <= ledger.lastAccrualAt) {
-    // Mesmo instante: nada a creditar. Relógio voltou: reajusta o marco
-    // para o ganho futuro contar a partir de agora (sem ganho indevido).
     if (now < ledger.lastAccrualAt) ledger.lastAccrualAt = now;
     return zero;
   }
 
-  const elapsedMs = now - ledger.lastAccrualAt;
+  const startMs = ledger.lastAccrualAt;
+  const elapsedMs = now - startMs;
   const minutes = elapsedMs / 60000;
-  const report = computeEconomy(state, config);
+  ensureAllStoreInventory(state, startMs);
+
+  // Etapa 20: o período anda em subpassos de até 1 minuto de jogo para
+  // entregas, consumo de estoque e reposição acontecerem em ordem — venda
+  // nunca passa do estoque e pedido nunca é pago duas vezes.
+  const steps = Math.max(1, Math.min(240, Math.ceil(minutes)));
+  const stepMinutes = minutes / steps;
+  const agg = {
+    sales: 0, rent: 0, parking: 0, expenses: 0, salaries: 0, maintenance: 0,
+    operational: 0, departmentSalaries: 0, departmentOperations: 0,
+    qualityOperations: 0, attractionRevenue: 0, attractionVisitors: 0,
+    customersServed: 0, supplyCost: 0, deliveries: 0, autoOrders: 0,
+    lostRevenue: 0, unitsSold: 0, administration: 0,
+  };
+  const perStoreMap = new Map();
+  let report = null;
+  for (let step = 0; step < steps; step += 1) {
+    const stepStartMs = startMs + Math.round(step * stepMinutes * 60000);
+    const stepEndMs = step === steps - 1
+      ? now : startMs + Math.round((step + 1) * stepMinutes * 60000);
+    agg.deliveries += processDeliveries(state, stepStartMs).length;
+    ledger.lastAccrualAt = stepStartMs;
+    report = computeEconomy(state, config, stepStartMs);
+    const t = report.totals;
+    // Vendas reais: atração por ingresso; loja consome o estoque da cesta.
+    let stepSales = 0;
+    for (const storeEcon of report.stores) {
+      const instance = state.stores.find((s) => s.id === storeEcon.storeId);
+      let storeSales;
+      if (storeEcon.inventory?.rows?.length && instance) {
+        const consumed = consumeInventory(
+          state, instance, storeEcon.inventory.rows, stepMinutes, stepEndMs,
+        );
+        storeSales = consumed.revenue;
+        agg.unitsSold += consumed.units;
+        agg.lostRevenue += consumed.lostRevenue;
+      } else {
+        storeSales = storeEcon.salesPerMin * stepMinutes;
+      }
+      stepSales += storeSales;
+      const row = perStoreMap.get(storeEcon.storeId) ?? {
+        storeId: storeEcon.storeId, sales: 0, rent: 0, expenses: 0, supply: 0,
+      };
+      row.sales += storeSales;
+      row.rent += storeEcon.rentPerMin * stepMinutes;
+      perStoreMap.set(storeEcon.storeId, row);
+    }
+    const stepRent = t.rentPerMin * stepMinutes;
+    const stepParking = (t.parkingPerMin ?? 0) * stepMinutes;
+    const stepGross = stepSales + stepRent + stepParking;
+    const plannedExpenses = t.expensesPerMin * stepMinutes;
+    const available = Math.max(0, state.stats.money) + stepGross;
+    const stepExpenses = Math.min(plannedExpenses, available);
+    const expenseScale = plannedExpenses > 0 ? stepExpenses / plannedExpenses : 1;
+    state.stats.money = round2(Math.max(0, state.stats.money + stepGross - stepExpenses));
+    for (const storeEcon of report.stores) {
+      const row = perStoreMap.get(storeEcon.storeId);
+      if (row) row.expenses += storeEcon.expensesPerMin * stepMinutes * expenseScale;
+    }
+    agg.sales += stepSales;
+    agg.rent += stepRent;
+    agg.parking += stepParking;
+    agg.expenses += stepExpenses;
+    agg.salaries += t.salariesPerMin * stepMinutes * expenseScale;
+    agg.maintenance += t.maintenancePerMin * stepMinutes * expenseScale;
+    agg.operational += t.operationalPerMin * stepMinutes * expenseScale;
+    agg.departmentSalaries += (t.departmentSalariesPerMin ?? 0) * stepMinutes * expenseScale;
+    agg.departmentOperations += (t.departmentOperatingPerMin ?? 0) * stepMinutes * expenseScale;
+    agg.qualityOperations += (t.qualityOperatingPerMin ?? 0) * stepMinutes * expenseScale;
+    agg.attractionRevenue += (t.attractionRevenuePerMin ?? 0) * stepMinutes;
+    agg.attractionVisitors += (t.attractionVisitorsPerMin ?? 0) * stepMinutes;
+    agg.customersServed += t.customersPerMin * stepMinutes;
+    agg.administration += (t.administrationPerMin ?? 0) * stepMinutes * expenseScale;
+    // Reposição automática depois das vendas do subpasso (paga do saldo).
+    const placed = syncAutoRestock(state, stepEndMs);
+    agg.autoOrders += placed.length;
+    for (const order of placed) {
+      agg.supplyCost += order.cost;
+      const row = perStoreMap.get(order.storeId);
+      if (row) row.supply += order.cost;
+    }
+    agg.deliveries += processDeliveries(state, stepEndMs).length;
+  }
   const t = report.totals;
+  const gross = agg.sales + agg.rent + agg.parking;
+  const net = gross - agg.expenses - agg.supplyCost;
 
-  const sales = t.salesPerMin * minutes;
-  const rent = t.rentPerMin * minutes;
-  const parking = (t.parkingPerMin ?? 0) * minutes;
-  const gross = sales + rent + parking;
-  const plannedExpenses = t.expensesPerMin * minutes;
-  // Piso zero: nunca cobrar mais do que saldo + receita do período.
-  const available = Math.max(0, state.stats.money) + gross;
-  const expenses = Math.min(plannedExpenses, available);
-  const expenseScale = plannedExpenses > 0 ? expenses / plannedExpenses : 1;
-  const net = gross - expenses;
-
-  state.stats.money = round2(Math.max(0, state.stats.money + net));
-  ledger.totalSales = round2(ledger.totalSales + sales);
-  ledger.totalRent = round2(ledger.totalRent + rent);
-  ledger.totalParkingRevenue = round2((ledger.totalParkingRevenue ?? 0) + parking);
-  const attractionRevenue = (t.attractionRevenuePerMin ?? 0) * minutes;
+  ledger.totalSales = round2(ledger.totalSales + agg.sales);
+  ledger.totalRent = round2(ledger.totalRent + agg.rent);
+  ledger.totalParkingRevenue = round2((ledger.totalParkingRevenue ?? 0) + agg.parking);
   ledger.totalAttractionRevenue = round2(
-    (ledger.totalAttractionRevenue ?? 0) + attractionRevenue,
+    (ledger.totalAttractionRevenue ?? 0) + agg.attractionRevenue,
   );
-  const attractionVisitors = (t.attractionVisitorsPerMin ?? 0) * minutes;
   if (state.entertainment?.stats) {
     state.entertainment.stats.attractionVisitors = round2(Math.min(
       1e12,
-      (state.entertainment.stats.attractionVisitors ?? 0) + attractionVisitors,
+      (state.entertainment.stats.attractionVisitors ?? 0) + agg.attractionVisitors,
     ));
   }
-  ledger.totalSalaries = round2(ledger.totalSalaries + t.salariesPerMin * minutes * expenseScale);
-  ledger.totalMaintenance = round2(
-    ledger.totalMaintenance + t.maintenancePerMin * minutes * expenseScale,
-  );
-  ledger.totalOperational = round2(
-    ledger.totalOperational + t.operationalPerMin * minutes * expenseScale,
-  );
-  // Subtotais da Etapa 15 (já dentro de salários/operacional acima).
+  ledger.totalSalaries = round2(ledger.totalSalaries + agg.salaries);
+  ledger.totalMaintenance = round2(ledger.totalMaintenance + agg.maintenance);
+  ledger.totalOperational = round2(ledger.totalOperational + agg.operational);
   ledger.totalDepartmentSalaries = round2(
-    (ledger.totalDepartmentSalaries ?? 0)
-      + (t.departmentSalariesPerMin ?? 0) * minutes * expenseScale,
+    (ledger.totalDepartmentSalaries ?? 0) + agg.departmentSalaries,
   );
   ledger.totalDepartmentOperations = round2(
-    (ledger.totalDepartmentOperations ?? 0)
-      + (t.departmentOperatingPerMin ?? 0) * minutes * expenseScale,
+    (ledger.totalDepartmentOperations ?? 0) + agg.departmentOperations,
   );
-  // Subtotal da Etapa 17 (já dentro de totalOperational acima).
   ledger.totalOperationalQualityOperations = round2(
-    (ledger.totalOperationalQualityOperations ?? 0)
-      + (t.qualityOperatingPerMin ?? 0) * minutes * expenseScale,
+    (ledger.totalOperationalQualityOperations ?? 0) + agg.qualityOperations,
   );
-  // Etapa 19: operação contínua entra nos baldes do histórico financeiro
-  // (mesmos valores creditados acima, uma vez só) e despesa obrigatória
-  // que entrar na reserva encolhe a reserva de forma registrada.
-  recordContinuous(state, ledger.lastAccrualAt, now, {
-    sales,
-    rent,
-    parking,
-    attraction: attractionRevenue,
-    salaries: t.salariesPerMin * minutes * expenseScale,
-    maintenance: t.maintenancePerMin * minutes * expenseScale,
-    operational: t.operationalPerMin * minutes * expenseScale,
+  recordContinuous(state, startMs, now, {
+    sales: agg.sales,
+    rent: agg.rent,
+    parking: agg.parking,
+    attraction: agg.attractionRevenue,
+    salaries: agg.salaries,
+    maintenance: agg.maintenance,
+    operational: agg.operational,
   }, state.stats.money);
   drawReserveForObligations(state);
   ledger.lastAccrualAt = now;
 
-  // Prompt 08: clientes atendidos no período (clientes/min × tempo real) e
-  // melhor líquido/min alimentam missões/conquistas — número real do tick,
-  // idempotente junto com o crédito (mesmo instante não conta duas vezes).
-  const customersServed = t.customersPerMin * minutes;
   const missionStats = state.missions?.stats;
   if (missionStats) {
     missionStats.customersServed = round2(
-      Math.min(1e12, (missionStats.customersServed ?? 0) + customersServed),
+      Math.min(1e12, (missionStats.customersServed ?? 0) + agg.customersServed),
     );
     if (t.netPerMin > (missionStats.bestNetPerMin ?? 0)) {
       missionStats.bestNetPerMin = round2(t.netPerMin);
     }
   }
 
-  // Marketing (Etapa 16): atribuição do resultado real do período pelo
-  // contrafactual do mesmo cálculo (shopping idêntico, sem ações de
-  // marketing). Só roda com ação ativa; alimenta o relatório de retorno
-  // sem inventar número e sem creditar nada a mais.
   let marketingAttribution = null;
   if (report.marketing?.active) {
     const counterfactual = computeEconomy({
@@ -757,11 +860,14 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
         activeCampaigns: [], activePromotions: [],
         activePromoEvent: null, activeOpening: null,
       },
-    }, config);
+    }, config, now);
     marketingAttribution = {
       extraVisitors: Math.max(0, report.footTrafficPerMin - counterfactual.footTrafficPerMin) * minutes,
       extraCustomers: Math.max(0, t.customersPerMin - counterfactual.totals.customersPerMin) * minutes,
-      extraRevenue: (t.grossPerMin - counterfactual.totals.grossPerMin) * minutes,
+      // Etapa 20: retorno de marketing é contribuição (bruto − mercadoria),
+      // não receita bruta inflada pela cesta de produtos.
+      extraRevenue: ((t.grossPerMin - t.cogsPerMin)
+        - (counterfactual.totals.grossPerMin - counterfactual.totals.cogsPerMin)) * minutes,
       extraNet: (t.netPerMin - counterfactual.totals.netPerMin) * minutes,
     };
     accrueMarketingAttribution(state, minutes, marketingAttribution, now);
@@ -773,24 +879,31 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
   return {
     elapsedMs,
     marketingAttribution,
-    attractionRevenue,
-    attractionVisitors,
-    sales,
-    rent,
-    parking,
+    attractionRevenue: agg.attractionRevenue,
+    attractionVisitors: agg.attractionVisitors,
+    sales: agg.sales,
+    rent: agg.rent,
+    parking: agg.parking,
     gross,
-    expenses,
+    expenses: agg.expenses,
+    supplyCost: round2(agg.supplyCost),
+    deliveries: agg.deliveries,
+    autoOrders: agg.autoOrders,
+    lostRevenue: round2(agg.lostRevenue),
+    unitsSold: round2(agg.unitsSold),
     net,
-    customersServed,
-    administration: (t.administrationPerMin ?? 0) * minutes * expenseScale,
+    customersServed: agg.customersServed,
+    administration: agg.administration,
     netPerMin: t.netPerMin,
-    perStore: report.stores.map((s) => ({
-      storeId: s.storeId,
-      sales: s.salesPerMin * minutes,
-      rent: s.rentPerMin * minutes,
-      expenses: s.expensesPerMin * minutes * expenseScale,
-      net: (s.salesPerMin + s.rentPerMin) * minutes
-        - s.expensesPerMin * minutes * expenseScale,
+    cashNetPerMin: t.cashNetPerMin,
+    economicNetPerMin: t.economicNetPerMin,
+    perStore: [...perStoreMap.values()].map((row) => ({
+      storeId: row.storeId,
+      sales: row.sales,
+      rent: row.rent,
+      expenses: row.expenses,
+      supply: row.supply,
+      net: row.sales + row.rent - row.expenses - row.supply,
     })),
   };
 }

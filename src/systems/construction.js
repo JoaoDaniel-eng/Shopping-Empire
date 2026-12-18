@@ -30,6 +30,7 @@ import {
 } from './commercial.js';
 import { COMMERCIAL_EFFECTS } from '../data/commercialConfig.js';
 import { recordFinanceEvent, spendableMoney } from './financeCore.js';
+import { ensureStoreInventory } from './inventory.js';
 
 /** Instância da loja inicial (já existe numa partida nova). */
 export function initialStores() {
@@ -363,6 +364,8 @@ export function buildStore(state, typeId, lotId, now = Date.now(), options = {})
     investment: true,
   });
   state.stores.push(store);
+  // Etapa 20: loja abre com estoque inicial incluso e reposição ligada.
+  ensureStoreInventory(state, store, now);
   const unlockedNow = STORE_CATALOG.filter(
     (d) => lockedBefore.has(d.id) && isUnlocked(d, state) && !builtTypeIds(state).has(d.id),
   );

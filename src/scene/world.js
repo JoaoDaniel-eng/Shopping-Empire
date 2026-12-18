@@ -49,6 +49,7 @@ import { createEvolutionKit, evolutionSignature } from './evolution.js';
 import { createDecorationModel } from './decorationModels.js';
 import { mergeStaticGroup } from './mergeStatic.js';
 import { createParkingLayer } from './parkingLayer.js';
+import { createInventoryDisplay, displayFillBucket } from './inventoryDisplay.js';
 import { brandOf, sizeOf } from '../data/commercialConfig.js';
 
 function pavedSlab(w, d, { base = '#e9dcc3', joint = '#d3bf9c', repeat = null, h = 0.14 } = {}) {
@@ -1068,11 +1069,47 @@ export function createWorld() {
   }
   function applyStoreLod() {
     if (mergedStores) mergedStores.visible = farLod;
+    for (const entry of inventoryDisplays.values()) entry.group.visible = !farLod;
     for (const entry of lotEntries.values()) {
       entry.storeGroup.visible = !farLod;
       entry.baseFree.visible = !farLod && !entry.instanceId;
       entry.baseOccupied.visible = !farLod && Boolean(entry.instanceId);
       entry.emptyDecor.visible = !farLod && !entry.instanceId && !preview;
+    }
+  }
+  // Exposição de estoque (Etapa 20): um expositor por loja, reconstruído
+  // só quando a faixa de enchimento muda; some no LOD distante.
+  const inventoryDisplays = new Map(); // storeId -> { group, signature, lotId }
+  function setInventoryDisplay(list = []) {
+    const wanted = new Set(list.map((item) => item.storeId));
+    for (const [storeId, entry] of [...inventoryDisplays]) {
+      if (!wanted.has(storeId)) {
+        entry.group.parent?.remove(entry.group);
+        entry.group.traverse((obj) => obj.geometry?.dispose?.());
+        inventoryDisplays.delete(storeId);
+      }
+    }
+    for (const item of list) {
+      const model = storeModels.get(item.storeId);
+      if (!model) continue;
+      const lotEntry = lotEntries.get(model.lotId);
+      if (!lotEntry) continue;
+      const signature = [
+        item.display, displayFillBucket(item.fillRatio), item.displayLevel ?? 0,
+      ].join(':');
+      const existing = inventoryDisplays.get(item.storeId);
+      if (existing?.signature === signature) {
+        existing.group.visible = !farLod;
+        continue;
+      }
+      if (existing) {
+        existing.group.parent?.remove(existing.group);
+        existing.group.traverse((obj) => obj.geometry?.dispose?.());
+      }
+      const group = createInventoryDisplay(item);
+      group.visible = !farLod;
+      lotEntry.storeGroup.add(group);
+      inventoryDisplays.set(item.storeId, { group, signature, lotId: model.lotId });
     }
   }
   let selectedInstanceId = null;
@@ -1583,6 +1620,11 @@ export function createWorld() {
   return {
     group: world,
     setStores,
+    setInventoryDisplay,
+    inventoryDisplayState: () => ({
+      displays: inventoryDisplays.size,
+      visible: [...inventoryDisplays.values()].filter((e) => e.group.visible).length,
+    }),
     setPerformanceProfile(far = false) {
       farLod = Boolean(far);
       applyStoreLod();

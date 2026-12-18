@@ -58,5 +58,6 @@ export const ICONS = {
   operations: wrap('<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9L18 18M18 6l-2.1 2.1M8.1 15.9L6 18"/>'),
   alert: wrap('<path d="M12 4L21 20H3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r="0.7" fill="currentColor"/>'),
   automation: wrap('<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="3.8" r="1.2"/><circle cx="9.3" cy="13" r="1" fill="currentColor"/><circle cx="14.7" cy="13" r="1" fill="currentColor"/><path d="M9.5 16.5h5"/>'),
+  estoque: wrap('<path d="M4 8.5L12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5L12 13l8-4.5M12 13v7"/><path d="M8 6.2l8 4.5"/>'),
   wrench: wrap('<path d="M14.5 6.5a4 4 0 0 1 5.3-3.7l-2.9 2.9 1 2.6 2.6 1a4 4 0 0 1-5.2 3.4L8 20.2a2 2 0 0 1-2.8-2.8l7.5-7.5a4 4 0 0 1 1.8-3.4z"/>'),
 };

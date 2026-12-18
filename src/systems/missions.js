@@ -286,6 +286,15 @@ export function metricValue(state, metric, report = null) {
     case 'reserveTotal': return reservedTotal(state);
     case 'financeHealthScore':
       return report ? financialHealth(state, report).score : 0;
+    // Etapa 20: produtos/estoque derivados das estatísticas reais.
+    case 'productsSold': return Math.floor(state.inventory?.stats?.unitsSold ?? 0);
+    case 'supplyOrders': return state.inventory?.stats?.ordersPlaced ?? 0;
+    case 'deliveriesReceived': return state.inventory?.stats?.ordersDelivered ?? 0;
+    case 'productRevenue': return round2(state.inventory?.stats?.productRevenue ?? 0);
+    case 'autoRestocks': return state.inventory?.stats?.autoOrders ?? 0;
+    case 'storageUpgrades':
+      return (state.inventory?.stats?.storageUpgrades ?? 0)
+        + (state.inventory?.stats?.displayUpgrades ?? 0);
     default: return stats[metric] ?? 0;
   }
 }
@@ -592,7 +601,7 @@ const BASELINE_METRICS = [
   'architectureUpgrades', 'floorsBuilt', 'upperStoresBuilt', 'attractionVisitors',
   'departmentHires', 'departmentUpgrades', 'problemsResolved',
   'campaignsStarted', 'qualityResolved', 'contractsSigned',
-  'reserveDeposits', 'installmentsPaid',
+  'reserveDeposits', 'installmentsPaid', 'productsSold',
 ];
 
 /** Gera as 3 missões concretas do dia (determinístico pela data local). */
