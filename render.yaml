@@ -1,0 +1,16 @@
+# Shopping Empire — Render plano GRATUITO + Neon Postgres (save na nuvem).
+# O serviço dorme sem uso; a primeira visita pode demorar dezenas de segundos.
+services:
+  - type: web
+    name: shopping-empire
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL
+        sync: false # connection string do Neon (nunca no código)

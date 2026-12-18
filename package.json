@@ -1,0 +1,31 @@
+{
+  "dependencies": {
+    "pg": "^8.23.1",
+    "three": "^0.187.0"
+  },
+  "description": "Shopping Empire — jogo idle de gerenciamento e expansão de shopping center (Etapa 18 + save na nuvem)",
+  "devDependencies": {
+    "playwright-core": "^1.66.0",
+    "vite": "^8.4.4",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "name": "shopping-empire",
+  "private": true,
+  "scripts": {
+    "build": "vite build",
+    "build:single": "SINGLE=1 vite build && cp dist-single/index.html shopping-empire.html",
+    "dev": "vite",
+    "preview": "vite preview",
+    "screenshots": "node scripts/screenshot.mjs",
+    "test": "node --test \"tests/*.test.js\"",
+    "thumbnails": "node scripts/generate-thumbnails.mjs",
+    "simulate": "node scripts/simulate-session.mjs",
+    "server": "node server/index.js",
+    "start": "node server/index.js"
+  },
+  "type": "module",
+  "version": "0.18.0",
+  "engines": {
+    "node": ">=20"
+  }
+}
