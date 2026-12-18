@@ -193,11 +193,18 @@ body { background: #a8dcf0; color: var(--ink); }
   .stat { padding: 6px 10px; font-size: 13.5px; }
   .stat svg { width: 16px; height: 16px; }
   .icon-button { width: 40px; height: 40px; }
-  .action-button { min-width: 0; flex: 1; padding: 7px 4px 6px; }
-  .action-label { font-size: 11.5px; }
-  .action-icon svg { width: 24px; height: 24px; }
-  .hud-bottom { left: 10px; right: 10px; transform: none; }
-  .panel { right: 72px; left: 10px; width: auto; }
+  .action-button { min-width: 0; padding: 6px 4px 5px; }
+  .action-label { font-size: 11px; }
+  .action-icon { width: 24px; height: 24px; }
+  .action-icon svg { width: 22px; height: 22px; }
+  /* 9 ações (Etapa 24): duas fileiras legíveis no celular. */
+  .hud-bottom {
+    left: 10px; right: 10px; transform: none;
+    display: grid; grid-template-columns: repeat(5, 1fr);
+  }
+  .panel { right: 72px; left: 10px; width: auto;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 138px); }
+  .hint { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 138px); }
   .hint { font-size: 12.5px; padding: 7px 14px; }
 }
 
@@ -2074,4 +2081,66 @@ body { background: #a8dcf0; color: var(--ink); }
   .panel-mobility { left: 7px; right: 7px; width: auto; z-index: 6; max-height: calc(100dvh - 150px); }
   .action-label { font-size: 10px; letter-spacing: -0.2px; }
   .hud-bottom { gap: 1px; padding: 5px 3px; }
+}
+
+/* Concorrência e mercado regional (Etapa 24) */
+.panel-competition { border-color: #f2c14e; width: min(600px, calc(100vw - 24px)); max-height: min(86dvh, calc(100dvh - 175px)); }
+.panel-competition .panel-head { flex-wrap: wrap; }
+.panel-competition .panel-head > div { flex: 1 1 180px; min-width: 0; }
+.panel-competition .mobility-mode { grid-template-columns: minmax(128px, 1.15fr) 1fr auto; }
+.competition-tabs { display: flex; flex-wrap: wrap; margin: 6px 0 10px; }
+.competition-tabs button { flex: 1 1 auto; padding: 7px 8px; font-size: 12.5px; }
+.rival-logo {
+  display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none;
+  border-radius: 11px; border: 2.5px solid; color: #fff; font-size: 12px;
+  font-weight: 900; letter-spacing: 0.4px; vertical-align: middle;
+}
+.rival-logo.is-small { width: 25px; height: 25px; border-radius: 8px; font-size: 9.5px; }
+.mobility-mode.is-player-row {
+  background: #fff3d6; border: 1.5px solid #f2c14e; border-radius: 12px; padding: 5px 8px;
+}
+.region-map {
+  position: relative; height: 230px; border-radius: 18px; overflow: hidden;
+  border: 2px solid #bfe0ae;
+  background:
+    radial-gradient(circle at 22% 26%, rgba(111,186,87,0.35) 0 52px, transparent 53px),
+    radial-gradient(circle at 80% 70%, rgba(111,186,87,0.3) 0 64px, transparent 65px),
+    linear-gradient(160deg, #dff3cf, #bfe6c8 55%, #a8dcb8);
+}
+.region-road { position: absolute; background: rgba(74,52,40,0.55); border-radius: 999px; }
+.region-road.is-horizontal { left: -4%; right: -4%; top: 47%; height: 13px; transform: rotate(-4deg); }
+.region-road.is-vertical { top: -4%; bottom: -4%; left: 49%; width: 13px; transform: rotate(5deg); }
+.region-river {
+  position: absolute; left: -10%; right: -10%; bottom: 8%; height: 26px;
+  background: rgba(84,184,224,0.65); border-radius: 999px; transform: rotate(-3deg);
+}
+.region-pin {
+  position: absolute; transform: translate(-50%, -50%);
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: 13px; border: 3px solid; color: #fff; font-weight: 900;
+  font-size: 13px; box-shadow: 0 5px 14px rgba(74,52,40,0.35);
+}
+.region-pin.is-player {
+  width: 48px; height: 48px; background: #e2603f; border-color: #f7c948; font-size: 15px;
+}
+.region-map-label {
+  position: absolute; transform: translateX(-50%); font-weight: 900; font-size: 12px;
+  color: #5d4636; background: rgba(255,248,236,0.9); padding: 1px 8px; border-radius: 999px;
+}
+.share-chart {
+  width: 100%; height: 110px; background: #fff; border: 1.5px solid #f0dcba;
+  border-radius: 14px;
+}
+.panel-badge-warn { color: #9a4a12; background: #ffe3c2; }
+@media (max-width: 640px) {
+  .panel-competition { left: 7px; right: 7px; width: auto; z-index: 6; max-height: calc(100dvh - 150px); }
+  .panel-competition .mobility-mode { grid-template-columns: minmax(104px, 1.1fr) 0.9fr auto; font-size: 12px; }
+  .region-map { height: 190px; }
+}
+@media (min-width: 641px) {
+  .action-button { min-width: 74px; padding: 8px 7px 7px; }
+}
+
+.panel-competition .infra-track strong svg {
+  width: 20px; height: 20px; vertical-align: -4px; color: var(--coral-dark);
 }

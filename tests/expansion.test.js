@@ -221,7 +221,7 @@ test('migração v5 → v14 preserva tudo e expansões persistem com lotes ocup�
     settings: { quality: 'media' },
   };
   const s = sanitizeState(v5, 100000);
-  assert.equal(s.version, 22);
+  assert.equal(s.version, 23);
   assert.equal(s.stats.money, 43210);
   assert.equal(s.stores.length, 2);
   assert.equal(s.stores[0].level, 3);

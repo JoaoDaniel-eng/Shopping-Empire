@@ -79,6 +79,10 @@ import {
 } from './systems/parking.js';
 import { PARKING_AREAS, PARKING_PRICES, parkingAreaById } from './data/parkingConfig.js';
 import { buyMobility } from './systems/mobility.js';
+import {
+  claimCompetitiveEvent, competitionReport as buildCompetitionReport,
+  startCompetitiveCampaign,
+} from './systems/competition.js';
 import { busStopById } from './data/mobilityConfig.js';
 import {
   attractionMetaOf, entertainmentDiversity, eventCatalogReport,
@@ -919,6 +923,10 @@ function financeRoute(route) {
     hud.openMobilityPanel();
     return;
   }
+  if (route === 'mercado') {
+    hud.openCompetitionPanel();
+    return;
+  }
   guidanceRoute(route);
 }
 
@@ -1499,6 +1507,36 @@ function buyMobilityAction(action, id) {
 function focusMobility(stopId) {
   const stop = busStopById(stopId);
   if (stop) cameraControl.focusOn(stop.x, stop.z + 4, 42);
+}
+
+/** Relatório completo da Central de Mercado para a HUD (Etapa 24). */
+function competitionPanelReport() {
+  const report = computeEconomy(state);
+  return {
+    money: state.stats.money,
+    ...buildCompetitionReport(state, report.customerFlow.totalPerMin),
+  };
+}
+
+/** Campanha competitiva ou resgate de prêmio regional (Etapa 24). */
+function competitionAction(action, id) {
+  accrueEconomy(state);
+  const result = action === 'claim'
+    ? claimCompetitiveEvent(state, id)
+    : startCompetitiveCampaign(state, id);
+  if (!result.ok) {
+    hud.showToast(result.message, { error: true, ms: 5600 });
+    hud.updateCompetitionPanel(true);
+    return result;
+  }
+  refreshEconomyHud();
+  hud.updateCompetitionPanel(true);
+  hud.updateFinancePanel();
+  saveNow();
+  hud.showToast(result.message, { ms: 5600 });
+  syncMissions({ announce: true });
+  syncGuidance();
+  return result;
 }
 
 function focusParkingArea(areaId) {
@@ -3163,6 +3201,8 @@ function guidanceRoute(route, departmentId = null, storeId = null) {
     hud.openFinancePanel();
   } else if (route === 'mobilidade') {
     hud.openMobilityPanel();
+  } else if (route === 'mercado') {
+    hud.openCompetitionPanel();
   } else if (route === 'estoque') {
     hud.openInventoryPanel({ storeId });
   } else if (route === 'shopping') {
@@ -3377,6 +3417,9 @@ const hud = createHud(document.getElementById('hud'), {
   getMobilityReport: mobilityPanelReport,
   onBuyMobility: buyMobilityAction,
   onFocusMobility: focusMobility,
+  getCompetitionReport: competitionPanelReport,
+  onCompetitionAction: competitionAction,
+  onCompetitionRoute: (route) => guidanceRoute(route),
   getStaffReport: staffReport,
   getAdministrationReport: administrationReportForHud,
   onHireDepartmentStaff: hireDepartmentStaffAction,
@@ -3662,6 +3705,7 @@ function economyTick() {
   syncParkingScene();
   if (hud.isInfrastructureOpen() && economySaveCounter % 4 === 0) hud.updateInfrastructurePanel();
   if (hud.isMobilityOpen() && economySaveCounter % 4 === 0) hud.updateMobilityPanel();
+  if (hud.isCompetitionOpen() && economySaveCounter % 4 === 0) hud.updateCompetitionPanel();
   if (economySaveCounter % 4 === 0) {
     syncFloorVisitors();
     hud.updateFloorSelector(architectureReport());
@@ -3786,7 +3830,7 @@ function screenPosition(x, y, z) {
 }
 
 window.__SHOPPING_EMPIRE__ = {
-  version: '0.23.0-etapa23',
+  version: '0.24.0-etapa24',
   guidanceReport: () => syncGuidance(),
   restartTutorial: () => { restartTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
   skipTutorial: () => { skipTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
@@ -3985,6 +4029,9 @@ window.__SHOPPING_EMPIRE__ = {
   mobilityReport: mobilityPanelReport,
   buyMobility: buyMobilityAction,
   mobilitySceneState: () => world.mobilityState(),
+  openCompetition: (tab) => hud.openCompetitionPanel(tab),
+  competitionReport: competitionPanelReport,
+  competitionAction,
   setParkingPrice: setParkingPriceAction,
   focusParkingArea,
   spawnParkingVehicle: () => world.parkingVehicles.spawnOne(),

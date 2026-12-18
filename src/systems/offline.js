@@ -32,6 +32,7 @@ import { administrationEffects } from './administration.js';
 import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 import { processCareer } from './career.js';
 import { simulateInventoryOffline } from './inventory.js';
+import { processCompetition } from './competition.js';
 
 const OFF = ECONOMY_CONFIG.offline;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -326,6 +327,13 @@ export function collectOfflineEarnings(state, now = Date.now()) {
   // Etapa 21: equipe ganha XP e conclui treinamento na ausência, limitado
   // ao tempo contado × eficiência (teto 12h) — uma vez, na coleta.
   processCareer(state, Math.min(720, (pending.countedMs / 60000) * (pending.efficiency ?? 0.5)), now);
+  // Etapa 24: mercado e rivais evoluem proporcionalmente ao tempo contado
+  // × eficiência (teto 12h), uma vez na coleta — ausência não é punida.
+  processCompetition(
+    state,
+    Math.min(720, (pending.countedMs / 60000) * (pending.efficiency ?? 0.5)),
+    now,
+  );
   // Passageiros de ônibus da ausência contam uma vez, na coleta.
   if (state.mobility?.stats && pending.busPassengers > 0) {
     state.mobility.stats.busPassengers = round2(Math.min(

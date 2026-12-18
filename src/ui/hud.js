@@ -24,6 +24,7 @@ import { formatOfflineDuration } from '../systems/offline.js';
 import { ICONS } from './icons.js';
 import { financePanelHtml } from './financePanel.js';
 import { inventoryPanelHtml } from './inventoryPanel.js';
+import { competitionPanelHtml } from './competitionPanel.js';
 
 const ACTIONS = [
   { id: 'construir', label: 'Construir' },
@@ -34,6 +35,7 @@ const ACTIONS = [
   { id: 'missoes', label: 'Missões' },
   { id: 'expansao', label: 'Expansão' },
   { id: 'mobilidade', label: 'Transporte' },
+  { id: 'mercado', label: 'Mercado' },
 ];
 
 const STATUS_LABEL = {
@@ -294,6 +296,7 @@ export function createHud(root, callbacks) {
     if (id !== 'administracao') panel.classList.remove('panel-administration');
     if (id !== 'estoque') panel.classList.remove('panel-inventory');
     if (id !== 'mobilidade') panel.classList.remove('panel-mobility');
+    if (id !== 'mercado') panel.classList.remove('panel-competition');
     panelBody.innerHTML = html;
     panel.hidden = false;
     panel.classList.remove('panel-in');
@@ -310,7 +313,7 @@ export function createHud(root, callbacks) {
     pendingSellDecorationId = null;
     openPanelId = null;
     panel.hidden = true;
-    panel.classList.remove('panel-finance', 'panel-staff', 'panel-upgrades', 'panel-expansion', 'panel-missions', 'panel-reputation', 'panel-decoration', 'panel-infra', 'panel-architecture', 'panel-entertainment', 'panel-administration', 'panel-inventory', 'panel-mobility');
+    panel.classList.remove('panel-finance', 'panel-staff', 'panel-upgrades', 'panel-expansion', 'panel-missions', 'panel-reputation', 'panel-decoration', 'panel-infra', 'panel-architecture', 'panel-entertainment', 'panel-administration', 'panel-inventory', 'panel-mobility', 'panel-competition');
     storeTeamOpen = false;
     storeUpgradeOpen = false;
     pendingFireKey = null;
@@ -3097,6 +3100,76 @@ export function createHud(root, callbacks) {
     renderMobilityPanel({ preserveScroll: true });
   }
 
+  // ── Central de Mercado (Etapa 24) ──────────────────────────────────────
+  // Concorrência regional com abas. Re-renderiza só quando a estrutura
+  // muda (aba, campanha, prêmio, posição) — números do tick não desanexam
+  // botões no meio do clique.
+  let competitionTab = 'visao';
+  let competitionSignature = '';
+
+  function competitionPanelSignature(report) {
+    return [
+      competitionTab,
+      Math.round(report.flow.sharePercent),
+      report.ranking.playerPosition,
+      report.campaigns.map((c) => `${c.active ? 1 : 0}:${c.cooldownMinutes > 0 ? 1 : 0}:${c.afford ? 1 : 0}:${c.gaps.length}`).join(','),
+      report.events.map((e) => `${e.claimed ? 1 : 0}:${e.winning ? 1 : 0}`).join(','),
+      report.rivals.map((r) => r.position).join(','),
+      report.history.length,
+    ].join('|');
+  }
+
+  function renderCompetitionPanel({ preserveScroll = false } = {}) {
+    const report = callbacks.getCompetitionReport?.();
+    if (!report) return;
+    competitionSignature = competitionPanelSignature(report);
+    const scroll = preserveScroll ? panel.scrollTop : 0;
+    openPanelId = null;
+    panel.classList.add('panel-competition');
+    showPanel('mercado', competitionPanelHtml(report, competitionTab));
+    panelBody.querySelectorAll('[data-competition-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        competitionTab = btn.dataset.competitionTab;
+        renderCompetitionPanel();
+      });
+    });
+    panelBody.querySelectorAll('[data-competition-campaign]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        callbacks.onCompetitionAction?.('campaign', btn.dataset.competitionCampaign);
+      });
+    });
+    panelBody.querySelectorAll('[data-competition-claim]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        callbacks.onCompetitionAction?.('claim', btn.dataset.competitionClaim);
+      });
+    });
+    panelBody.querySelectorAll('[data-competition-route]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        callbacks.onCompetitionRoute?.(btn.dataset.competitionRoute);
+      });
+    });
+    panel.scrollTop = scroll;
+  }
+
+  function openCompetitionPanel(tab = null) {
+    closeBuildMenu({ notify: false });
+    closeDecorMenu({ notify: false });
+    if (tab) competitionTab = tab;
+    if (openPanelId === 'mercado' && !tab) {
+      closePanel();
+      return;
+    }
+    renderCompetitionPanel();
+  }
+
+  function updateCompetitionPanel(force = false) {
+    if (openPanelId !== 'mercado' || (panelButtonHover && !force)) return;
+    const report = callbacks.getCompetitionReport?.();
+    if (!report) return;
+    if (!force && competitionPanelSignature(report) === competitionSignature) return;
+    renderCompetitionPanel({ preserveScroll: true });
+  }
+
   // ── Painel de missões e conquistas (Prompt 08) ───────────────────────────
   // Abas Principais/Diárias/Conquistas com progresso real, recompensas e
   // resgate. A HUD só renderiza o relatório pronto (missions.js decide) e
@@ -3120,6 +3193,7 @@ export function createHud(root, callbacks) {
     comercial: 'Marcas, contratos e âncoras', financas: 'Finanças e crédito',
     estoque: 'Produtos e estoque', carreira: 'Carreira e treinamento',
     mobilidade: 'Mobilidade e transporte',
+    concorrencia: 'Concorrência e mercado regional',
   };
 
   function missionProgressText(entry) {
@@ -4507,6 +4581,7 @@ export function createHud(root, callbacks) {
       else if (id === 'missoes') openMissionsPanel();
       else if (id === 'expansao') openExpansionPanel();
       else if (id === 'mobilidade') openMobilityPanel();
+      else if (id === 'mercado') openCompetitionPanel();
       else openInfoPanel(id);
     });
   });
@@ -4698,6 +4773,9 @@ export function createHud(root, callbacks) {
     openMobilityPanel,
     updateMobilityPanel,
     isMobilityOpen: () => openPanelId === 'mobilidade',
+    openCompetitionPanel,
+    updateCompetitionPanel,
+    isCompetitionOpen: () => openPanelId === 'mercado',
     openArchitecturePanel,
     updateArchitecturePanel,
     updateFloorSelector,

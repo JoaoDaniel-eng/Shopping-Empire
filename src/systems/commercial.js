@@ -30,6 +30,7 @@ import {
 import { sectorById } from '../data/expansionConfig.js';
 import { floorLabel } from '../data/floorsConfig.js';
 import { recordFinanceEvent, spendableMoney } from './financeCore.js';
+import { brandFeeFactor } from './competition.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -385,7 +386,13 @@ export function contractInstallationFee(state, def, optionId, instance = null) {
   const option = contractOptionById(optionId);
   if (!option || !def) return null;
   const discount = instance ? contractImprovement(state, instance).discountPercent : 0;
-  return Math.round(def.cost * option.installationFactor * (1 - discount / 100) / 10) * 10;
+  // Disputa regional pela marca (Etapa 24): vencendo, a marca facilita a
+  // instalação; atrás dos rivais, exige condições melhores (teto +25%).
+  // Nunca bloqueia a abertura — só ajusta a taxa dentro de limites.
+  const disputeFactor = brandFeeFactor(state, def.id);
+  return Math.round(
+    def.cost * option.installationFactor * (1 - discount / 100) * disputeFactor / 10,
+  ) * 10;
 }
 
 /**

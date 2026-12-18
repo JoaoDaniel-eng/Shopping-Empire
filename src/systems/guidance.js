@@ -359,6 +359,21 @@ export function unlockCandidates(state) {
     notice: 'Mobilidade urbana: construa pontos e linhas de ônibus para atrair quem não tem carro — toque no indicador de visitantes.',
   });
 
+  // Concorrência regional (Etapa 24): descoberta quando o shopping já
+  // disputa o mercado de verdade (3 estabelecimentos, piso do sistema).
+  candidates.push({
+    id: 'sistema:mercado',
+    kind: 'sistema',
+    title: 'Central de Mercado',
+    description: 'Concorrentes regionais, participação de mercado e ranking.',
+    route: 'mercado',
+    unlocked: stores >= 3,
+    available: stores >= 3,
+    progress: clamp(stores / 3, 0, 1),
+    progressLabel: `lojas ${stores}/3`,
+    notice: 'Central de Mercado: seis concorrentes disputam os visitantes da região — veja sua participação e o ranking no botão Mercado.',
+  });
+
   for (const def of STORE_CATALOG) {
     if (!attractionMetaOf(def.id)) continue;
     const unlocked = attractionUnlocked(state, def);

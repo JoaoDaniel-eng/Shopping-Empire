@@ -30,12 +30,12 @@ const fresh = (money = 25000) => {
 };
 
 test('save v19: migração v18 sem perda, histórico começa agora, sem dívida inventada', () => {
-  assert.equal(SAVE_VERSION, 22);
+  assert.equal(SAVE_VERSION, 23);
   const v18 = fresh(43210);
   delete v18.finance;
   v18.version = 18;
   const migrated = sanitizeState(JSON.parse(JSON.stringify(v18)), T0 + 60000);
-  assert.equal(migrated.version, 22);
+  assert.equal(migrated.version, 23);
   assert.equal(migrated.stats.money, 43210);
   assert.equal(migrated.stores.length, v18.stores.length);
   assert.deepEqual(migrated.finance.loans, []);

@@ -1349,3 +1349,54 @@ escala de porte em grupo interno não regrediram o LOD.
   interface, ônibus parando/trocando passageiros, aguardando, táxi/bike/
   moto, repartição, draw calls, persistência, zero console; capturas
   `screenshots/etapa23-*.png`).
+
+
+### Etapa 24 — Concorrência comercial e mercado regional
+
+- **Config** (`src/data/competitionConfig.js`): 6 rivais fictícios com
+  perfil/estratégia/logotipo/cores/dimensões iniciais/ritmo de crescimento,
+  8 dimensões de atratividade com pesos, tetos do fator de fluxo
+  (+10%/−6%, início protegido abaixo de 3 lojas), títulos do ranking,
+  7 campanhas competitivas e 6 eventos competitivos.
+- **Sistema** (`src/systems/competition.js`, sem ciclos: importa só
+  configs/catálogo/financeCore): atratividade do jogador de dados reais
+  (reputação, variedade/categorias/níveis/prestígio, preços reais de
+  produtos + promoções + estacionamento, equipe/gerentes/moral,
+  atrações/evento, mobilidade/estacionamento/setores, marketing ativo +
+  campanhas competitivas com teto, satisfação); participação =
+  atratividade^1,15 normalizada entre os 7; fator de fluxo pela distância
+  à referência 1/7 com maturidade e tetos. IA dos rivais puxa cada nota
+  devagar (≤~1,1 ponto/h × ritmo do perfil) para uma faixa ao redor do
+  jogador (nunca acima de +14 nem abaixo de −26) com ações determinísticas
+  a cada ~30 min de jogo; mercado regional (população/poder de compra/
+  demanda por categoria com tendência) cresce com teto; ranking composto
+  e títulos; comparação por categoria; recomendações dos dados reais com
+  rota; disputa por marcas (apelo × melhor rival da categoria, fator de
+  taxa 0,85–1,25 aplicado em `contractInstallationFee`, sem bloquear);
+  campanhas (máx. 2, reforço com teto entra só na dimensão marketing);
+  eventos por ciclo de 480 min de mercado, resgate único se vencendo a
+  métrica medida; histórico de participação a cada 15 min (teto 96).
+- **Integrações**: parcela `concorrencia` na conta aberta
+  (`customerFlowReport`, projeção = real); `processCompetition` em cada
+  subpasso de `accrueEconomy` e na coleta offline (minutos contados ×
+  eficiência, teto 720, uma vez); finanças categoria `concorrencia`
+  (campanhas) e `recompensas` (prêmios), livro-caixa
+  `totalCompetitionCosts`; missões métricas `marketSharePeak`,
+  `competitionCampaigns`, `regionalAwards`, `regionalPositionScore`,
+  6 conquistas + diária `mercado-facil`; descoberta `sistema:mercado` no
+  objetivo guiado. Painel `src/ui/competitionPanel.js` (5 abas, mapa
+  regional ilustrado em CSS, logos originais) via botão **Mercado**,
+  atualização por assinatura estrutural sem desanexar botões.
+- **Save v23**: `state.competition` (rivais/dimensões, mercado,
+  campanhas/cooldowns, eventos resgatados/troféus, histórico,
+  estatísticas); migração desloca os rivais para a faixa do jogador
+  (sem choque retroativo); saneamento limita dimensões/estatísticas e
+  remove campanha desconhecida.
+- **Verificação**: `tests/competition.test.js` (11 testes: rivais
+  distintos, início protegido, participação sobe com melhorias + tetos,
+  evolução justa na faixa, campanha cobra uma vez/cooldown, marcas sem
+  bloqueio, ranking, evento resgate único, offline proporcional, save
+  v23/migração/saneamento, ritmo inicial na simulação de sessão) +
+  `scripts/verify-etapa24.mjs` (headless desktop/mobile: abas, campanha e
+  prêmio pela interface, persistência, zero console; capturas
+  `screenshots/etapa24-*.png`).

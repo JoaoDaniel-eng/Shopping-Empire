@@ -35,6 +35,8 @@ export const ICONS = {
   // Infraestrutura/estacionamento (Etapa 12): placa "E" de estacionamento.
   parking: wrap('<rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M9.5 17V7.5h3.4a3 3 0 0 1 0 6H9.5"/>'),
   // Mobilidade urbana (Etapa 23): ônibus, táxi, moto e bicicleta.
+  // Concorrência regional (Etapa 24): gráfico de participação com coroa.
+  mercado: wrap('<path d="M4 20.5h16"/><path d="M6.5 20.5v-6M12 20.5v-10M17.5 20.5V7"/><path d="M5 9l4.5-3L14 8.5 19.5 4"/>'),
   mobilidade: wrap('<rect x="4" y="4" width="16" height="13" rx="2.5"/><path d="M4 11h16M8 20l1.5-3M16 20l-1.5-3"/><circle cx="8" cy="14.2" r="0.7" fill="currentColor"/><circle cx="16" cy="14.2" r="0.7" fill="currentColor"/>'),
   bus: wrap('<rect x="4" y="4" width="16" height="13" rx="2.5"/><path d="M4 11h16M8 20l1.5-3M16 20l-1.5-3"/><circle cx="8" cy="14.2" r="0.7" fill="currentColor"/><circle cx="16" cy="14.2" r="0.7" fill="currentColor"/>'),
   taxi: wrap('<path d="M5 16l1.6-5A2 2 0 0 1 8.5 9.5h7a2 2 0 0 1 1.9 1.5L19 16"/><rect x="3.5" y="16" width="17" height="3.5" rx="1.2"/><path d="M9.5 9.5V7h5v2.5"/><circle cx="7.5" cy="17.8" r="0.7" fill="currentColor"/><circle cx="16.5" cy="17.8" r="0.7" fill="currentColor"/>'),

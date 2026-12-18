@@ -6,7 +6,7 @@ mecânicas de *Idle Bank Tycoon*, *Idle Supermarket Tycoon* e *Idle Theme
 Park Tycoon*, com apresentação caprichada no espírito de *Township* (sem
 copiar nenhum elemento protegido — tudo aqui é original).
 
-**Estado atual: Etapa 23 — mobilidade urbana e transporte de visitantes (sobre a Etapa 22).**
+**Estado atual: Etapa 24 — concorrência comercial e mercado regional (sobre a Etapa 23).**
 Sobre a fundação (01), a construção (02), a economia (03), a equipe
 individual (05), as melhorias/progressão (06), a expansão do mapa (07) e
 as missões/conquistas (08), o shopping agora tem **reputação 0–100**
@@ -806,3 +806,45 @@ mobilidade) + diária de passageiros quando há linha ativa. Offline
 conta receita/custo/passageiros dentro dos tetos existentes. Save
 **v22** guarda pontos, linhas, frota, melhorias e estatísticas; save
 antigo migra sem nada construído e sem custo retroativo.
+
+
+## Etapa 24 — Concorrência comercial e mercado regional
+
+Seis **empreendimentos concorrentes fictícios** disputam o mesmo mercado
+regional: Galeria Popular do Centro (popular, preço baixo), Parque Família
+Center (familiar), Reserva Boulevard (luxo/prestígio), Hub Tech Plaza
+(tecnologia/variedade), Arena Diversão Mall (entretenimento) e Centro
+Comercial Tradição (tradicional/atendimento) — cada um com logotipo
+original, identidade, porte, reputação, lojas, categorias, visitantes
+estimados, popularidade e pontos fortes/fracos. Eles **evoluem sozinhos**
+(lojas, melhorias, publicidade, eventos, infraestrutura) numa simulação
+leve — sem renderizar outros shoppings 3D — sempre **acompanhando o
+estágio do jogador**: nunca fogem nem desabam, e a última ação de cada um
+aparece no painel.
+
+A **participação de mercado** sai da atratividade real do seu shopping
+(reputação, variedade, preços, atendimento, entretenimento, acesso/
+transporte, marketing e satisfação) contra os rivais, e entra na conta
+aberta de clientes/min como a parcela visível **"Concorrência e mercado
+regional"**: **início protegido** (menos de 3 lojas, efeito zero), bônus
+com teto de **+10%** e penalidade com teto de **−6%** que só cresce com a
+maturidade — ninguém retira seus visitantes arbitrariamente, e melhorar o
+shopping de verdade conquista participação de forma perceptível. O
+**mercado regional** (população potencial, poder de compra, demanda e
+tendência por categoria, interesse por entretenimento) cresce
+gradualmente com o seu progresso.
+
+**Central de Mercado** (botão **Mercado**): Visão geral (participação,
+dimensões comparadas, demanda por categoria, recomendações estratégicas
+com atalho para a tela que resolve), Concorrentes (mapa regional ilustrado
++ fichas dos rivais), Ranking (7 empreendimentos, títulos de Iniciante a
+Líder do mercado e **eventos competitivos** com prêmio em dinheiro uma vez
+por ciclo), Oportunidades (categorias disputadas, **marcas disputadas** —
+prestigiadas cobram taxa de contrato entre −15% e +25% conforme seu
+apelo, **nunca bloqueadas** — e **campanhas competitivas** integradas ao
+marketing existente, sem duplicar bônus) e Relatórios (histórico da
+participação, troféus e estatísticas). São **111 conquistas** (6 novas de
+concorrência) + diária de mercado. Offline evolui rivais/mercado
+proporcionalmente, sem punir ausência. Save **v23** guarda rivais,
+mercado, campanhas, eventos, histórico e estatísticas; save antigo migra
+com os rivais já na sua faixa de estágio, sem penalidade retroativa.

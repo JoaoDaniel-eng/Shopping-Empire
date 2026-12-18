@@ -69,6 +69,7 @@ import {
 } from './inventory.js';
 import { INVENTORY_CONFIG } from '../data/productsConfig.js';
 import { mobilityReport, processMobility } from './mobility.js';
+import { competitionFlow, processCompetition } from './competition.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -110,6 +111,7 @@ export function createLedger(now = Date.now()) {
     totalMobilityRevenue: 0, // tarifas/concessões de mobilidade (Etapa 23)
     totalMobilityCosts: 0, // operação de ônibus/manutenção viária (Etapa 23)
     totalMobilityInvestment: 0, // pontos/linhas/vias comprados (Etapa 23)
+    totalCompetitionCosts: 0, // campanhas competitivas regionais (Etapa 24)
     lastAccrualAt: now, // marco do último crédito (tempo real)
     lastSeenAt: now, // último instante com o jogador presente (offline)
   };
@@ -159,6 +161,7 @@ export function ledgerTotals(ledger) {
     totalMobilityRevenue: ledger.totalMobilityRevenue ?? 0,
     totalMobilityCosts: ledger.totalMobilityCosts ?? 0,
     totalMobilityInvestment: ledger.totalMobilityInvestment ?? 0,
+    totalCompetitionCosts: ledger.totalCompetitionCosts ?? 0,
     // Lucro operacional acumulado (receita − despesas do dia a dia).
     // Construção é investimento e aparece separada; saldo ≈ inicial +
     // lucro operacional − construção (numa partida nova, exato).
@@ -245,6 +248,15 @@ export function customerFlowReport(state, config = ECONOMY_CONFIG, now = economy
     event.active ? 'evento em andamento' : 'nenhum evento ativo');
   applyFactor('qualidade', 'Limpeza, segurança e conservação',
     operationsEffects(state).trafficFactor, 'teto −3%/+2%');
+  // Concorrência regional (Etapa 24): participação de mercado conquistada
+  // pela atratividade real vira parcela visível, com piso no início
+  // (menos de 3 lojas = fator 1) e tetos +10%/−6%.
+  const competition = competitionFlow(state, now);
+  applyFactor('concorrencia', 'Concorrência e mercado regional',
+    competition.factor,
+    competition.protectedStart
+      ? `participação ${competition.sharePercent.toLocaleString('pt-BR')}% da região · início protegido, sem efeito ainda`
+      : `participação ${competition.sharePercent.toLocaleString('pt-BR')}% da região · tetos +10%/−6%`);
   const demandPerMin = flow;
   // Mobilidade urbana (Etapa 23): o mesmo fluxo repartido por meio de
   // transporte. Acesso (ônibus/táxi/bike/vias) atrai quem não tem carro;
@@ -272,6 +284,7 @@ export function customerFlowReport(state, config = ECONOMY_CONFIG, now = economy
     demandPerMin: round2(demandPerMin),
     totalPerMin: round2(flow + parkingDelta),
     mobility,
+    competition,
     parkingDemandInput: round2(parkingDemandInput),
     parkingFactor: parking.trafficFactor,
     marketingFactor: marketing.trafficFactor,
@@ -880,6 +893,7 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     agg.mobilityRevenue += stepMobilityRevenue;
     agg.mobilityCost += (t.mobilityCostPerMin ?? 0) * stepMinutes * expenseScale;
     processMobility(state, report.mobility, stepMinutes);
+    processCompetition(state, stepMinutes, stepEndMs, report.customerFlow.totalPerMin);
     agg.expenses += stepExpenses;
     agg.salaries += t.salariesPerMin * stepMinutes * expenseScale;
     agg.maintenance += t.maintenancePerMin * stepMinutes * expenseScale;

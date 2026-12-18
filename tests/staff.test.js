@@ -296,7 +296,7 @@ test('migração v3 → v14 converte a contagem em quadro sem perder progresso',
     updatedAt: 3000,
   };
   const state = sanitizeState(v3, 9000);
-  assert.equal(state.version, 22);
+  assert.equal(state.version, 23);
   assert.equal(state.stats.money, 11500);
   assert.equal(state.settings.quality, 'media');
   assert.equal(state.economy.totalConstruction, 13500);

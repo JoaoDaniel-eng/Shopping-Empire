@@ -404,7 +404,7 @@ test('catálogo avançado: busca por nome/marca, filtro porte/categoria, ordena�
 });
 
 test('save v18: migração sem perda, sem contrato retroativo, saneamento', () => {
-  assert.equal(SAVE_VERSION, 22);
+  assert.equal(SAVE_VERSION, 23);
   const veteran = {
     version: 17,
     stats: { money: 123456, mallLevel: 6, reputation: 55 },
@@ -422,7 +422,7 @@ test('save v18: migração sem perda, sem contrato retroativo, saneamento', () =
     updatedAt: NOW,
   };
   const migrated = sanitizeState(veteran, NOW);
-  assert.equal(migrated.version, 22);
+  assert.equal(migrated.version, 23);
   assert.equal(migrated.stats.money, 123456);
   assert.equal(migrated.stores.length, 3);
   for (const store of migrated.stores) {

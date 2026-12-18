@@ -48,7 +48,7 @@ function stateWithBusLine() {
 test('sem mobilidade construída, fluxo e repartição são os de antes', () => {
   const state = stateWithStores(1);
   const report = computeEconomy(state);
-  assert.equal(SAVE_VERSION, 22);
+  assert.equal(SAVE_VERSION, 23);
   assert.equal(report.mobility.accessBonus, 0);
   assert.equal(report.mobility.congestionPenalty, 0);
   assert.equal(report.mobility.modePerMin.onibus, 0);
@@ -186,7 +186,7 @@ test('save v22 preserva mobilidade; save antigo migra zerado; adulterado saneia'
   buyMobility(state, 'track', 'bicicletario');
   accrueEconomy(state, T0 + 10 * 60000);
   const loaded = sanitizeState(JSON.parse(JSON.stringify(state)), T0 + 11 * 60000);
-  assert.equal(loaded.version, 22);
+  assert.equal(loaded.version, 23);
   assert.equal(loaded.mobility.stops['ponto-entrada'], 1);
   assert.equal(loaded.mobility.lines['circular-praca'].buses, 1);
   assert.equal(loaded.mobility.tracks.bicicletario, 1);

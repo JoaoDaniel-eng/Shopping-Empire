@@ -323,6 +323,14 @@ export function metricValue(state, metric, report = null) {
     case 'mobilityLines': return Object.keys(state.mobility?.lines ?? {}).length;
     case 'mobilityUpgrades': return state.mobility?.stats?.purchases ?? 0;
     case 'mobilityEfficiency': return report?.mobility?.efficiency ?? 0;
+    // Etapa 24: concorrência regional derivada das estatísticas reais.
+    case 'marketSharePeak':
+      return Math.floor(state.competition?.stats?.peakShare ?? 0);
+    case 'competitionCampaigns':
+      return state.competition?.stats?.campaignsStarted ?? 0;
+    case 'regionalAwards': return state.competition?.stats?.awardsWon ?? 0;
+    case 'regionalPositionScore':
+      return Math.max(0, 8 - (state.competition?.stats?.bestRank ?? 7));
     case 'alternativeVisitors': return Math.floor(
       (state.mobility?.stats?.bikeVisitors ?? 0)
       + (state.mobility?.stats?.motoVisitors ?? 0)
@@ -591,6 +599,8 @@ export function dailyEligibility(state, report = null) {
     reservePossible: spendableMoney(state) >= 500,
     // Etapa 23: diária de passageiros só com linha de ônibus operando.
     busLineActive: Object.keys(state.mobility?.lines ?? {}).length > 0,
+    // Etapa 24: diária competitiva só com shopping já no mercado (3+ lojas).
+    competitionReady: stores.length >= 3 && spendableMoney(state) >= 1800,
     activeLoan: (state.finance?.loans?.length ?? 0) > 0,
     reputationRoom: reputationScoreOf(state) < 90
       && (state.reputation?.target ?? 0) > reputationScoreOf(state) + 2,

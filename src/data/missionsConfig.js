@@ -96,6 +96,11 @@ export const METRIC_FORMAT = {
   mobilityUpgrades: 'count',
   mobilityEfficiency: 'count',
   alternativeVisitors: 'count',
+  // Etapa 24: concorrência e mercado regional.
+  marketSharePeak: 'count',
+  competitionCampaigns: 'count',
+  regionalAwards: 'count',
+  regionalPositionScore: 'count',
 };
 
 // ── Missões principais (sequência guiada, 20) ────────────────────────────────
@@ -240,6 +245,7 @@ export const ACHIEVEMENT_CATEGORIES = [
   { id: 'estoque', label: 'Produtos e estoque', icon: 'store' },
   { id: 'carreira', label: 'Carreira e treinamento', icon: 'staff' },
   { id: 'mobilidade', label: 'Mobilidade e transporte', icon: 'mobilidade' },
+  { id: 'concorrencia', label: 'Concorrência e mercado regional', icon: 'trophy' },
 ];
 
 export const ACHIEVEMENTS = [
@@ -783,6 +789,37 @@ export const ACHIEVEMENTS = [
     title: 'Jeito alternativo de chegar', description: 'Receba 2.000 visitantes de bicicleta, moto ou a pé.',
     metric: 'alternativeVisitors', target: 2000, reward: { money: 6000, xp: 130 },
   },
+  // Concorrência e mercado regional (Etapa 24)
+  {
+    id: 'no-mapa-regional', category: 'concorrencia', icon: 'target',
+    title: 'No mapa regional', description: 'Alcance 15% de participação no mercado regional.',
+    metric: 'marketSharePeak', target: 15, reward: { money: 3000, xp: 70 },
+  },
+  {
+    id: 'disputa-aberta', category: 'concorrencia', icon: 'megaphone',
+    title: 'Disputa aberta', description: 'Lance sua primeira campanha competitiva regional.',
+    metric: 'competitionCampaigns', target: 1, reward: { money: 2500, xp: 60 },
+  },
+  {
+    id: 'podio-regional', category: 'concorrencia', icon: 'trophy',
+    title: 'Pódio regional', description: 'Entre no top 3 do ranking regional de shoppings.',
+    metric: 'regionalPositionScore', target: 5, reward: { money: 10000, xp: 180 },
+  },
+  {
+    id: 'premio-regional', category: 'concorrencia', icon: 'trophy',
+    title: 'Prêmio regional', description: 'Vença um evento competitivo da região.',
+    metric: 'regionalAwards', target: 1, reward: { money: 6000, xp: 120 },
+  },
+  {
+    id: 'referencia-da-regiao', category: 'concorrencia', icon: 'crown',
+    title: 'Referência da região', description: 'Alcance 25% de participação no mercado regional.',
+    metric: 'marketSharePeak', target: 25, reward: { money: 20000, xp: 320 },
+  },
+  {
+    id: 'lider-do-mercado', category: 'concorrencia', icon: 'crown',
+    title: 'Líder do mercado', description: 'Chegue ao 1º lugar do ranking regional.',
+    metric: 'regionalPositionScore', target: 7, reward: { money: 40000, xp: 500 },
+  },
   {
     id: 'fluxo-100', category: 'carreira', icon: 'visitors',
     title: 'Shopping bombando', description: 'Alcance 100 clientes/min entrando no shopping (lojas, marketing e beleza).',
@@ -888,6 +925,12 @@ export const DAILY_TEMPLATES = [
     scale: { kind: 'customersPerMin', minutes: 6, min: 30 },
     requires: 'busLineActive',
     describe: (target) => `Transporte ${target} passageiros de ônibus hoje.`,
+  },
+  {
+    id: 'mercado-facil', difficulty: 'facil', icon: 'trophy',
+    title: 'Disputa do dia', metric: 'competitionCampaigns', target: 1,
+    requires: 'competitionReady',
+    describe: () => 'Lance 1 campanha competitiva na Central de Mercado hoje.',
   },
   {
     id: 'satisfacao-facil', difficulty: 'facil', icon: 'reputation',

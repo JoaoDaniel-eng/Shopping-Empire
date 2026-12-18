@@ -309,7 +309,7 @@ test('migração v4 → v14 preserva lojas/equipe/dinheiro e saneia especiais', 
     updatedAt: 2,
   };
   const s = sanitizeState(v4, 1000000);
-  assert.equal(s.version, 22);
+  assert.equal(s.version, 23);
   assert.equal(s.stats.money, 12345);
   assert.equal(s.stores[0].level, 3, 'nível da loja preservado');
   assert.equal(s.stores[0].staff.length, 3, 'equipe preservada');

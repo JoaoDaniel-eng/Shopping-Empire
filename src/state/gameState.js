@@ -106,6 +106,10 @@
 //   e `economy.totalMobilityRevenue/totalMobilityCosts/
 //   totalMobilityInvestment`. Save anterior migra sem mobilidade construída
 //   e sem custo retroativo; linha sem os pontos do trajeto não opera.
+// - v23 (Etapa 24): + `competition` (seis concorrentes regionais, mercado,
+//   campanhas competitivas, eventos/ranking/histórico de participação) e
+//   `economy.totalCompetitionCosts`. Save anterior migra com os rivais
+//   ajustados ao estágio do jogador — sem penalidade nem bônus retroativo.
 // - v17 (polimento): + `guidance` (tutorial inicial, descobertas já vistas)
 //   e qualidade gráfica automática/baixa nas configurações. Save anterior
 //   nasce com tutorial concluído e descobertas marcadas: quem já joga não
@@ -161,11 +165,14 @@ import {
 } from '../systems/inventory.js';
 import { createCareerState, sanitizeCareerState } from '../systems/career.js';
 import { createMobilityState, sanitizeMobilityState } from '../systems/mobility.js';
+import {
+  createCompetitionState, sanitizeCompetitionState,
+} from '../systems/competition.js';
 
 export { formatMoney };
 
 export const SAVE_KEY = 'shopping-empire-save';
-export const SAVE_VERSION = 22;
+export const SAVE_VERSION = 23;
 
 export function createInitialState(now = Date.now()) {
   const state = {
@@ -193,6 +200,7 @@ export function createInitialState(now = Date.now()) {
     inventory: createInventoryState(), // produtos/estoque (Etapa 20)
     career: createCareerState(), // evolução profissional (Etapa 21)
     mobility: createMobilityState(), // mobilidade urbana (Etapa 23)
+    competition: createCompetitionState(), // concorrência regional (Etapa 24)
     offline: createOfflineState(now), // ganhos offline (Prompt 10)
     createdAt: now,
     updatedAt: now,
@@ -318,6 +326,7 @@ export function sanitizeLedger(rawLedger, stores, rawState, now = Date.now()) {
       'totalOperationalQualityCosts', 'totalOperationalQualityOperations', 'totalContractFees',
       'totalLoanReceived', 'totalLoanPayments', 'totalLoanInterest', 'totalSupplyCosts',
       'totalMobilityRevenue', 'totalMobilityCosts', 'totalMobilityInvestment',
+      'totalCompetitionCosts',
     ]) {
       const value = total(rawLedger[key]);
       if (value !== null) ledger[key] = value;
@@ -515,6 +524,14 @@ export function sanitizeState(raw, now = Date.now()) {
   sanitizeMobilityState(
     base,
     isFiniteNumber(raw.version) && raw.version >= 22 ? raw.mobility : null,
+  );
+  // Concorrência regional (Etapa 24): só save v23 traz o bloco; save
+  // anterior migra com rivais na faixa do estágio atual, sem custo nem
+  // penalidade retroativa. Por último: lê lojas/reputação já saneadas.
+  sanitizeCompetitionState(
+    base,
+    isFiniteNumber(raw.version) && raw.version >= 23 ? raw.competition : null,
+    now,
   );
   if (isFiniteNumber(raw.createdAt)) base.createdAt = raw.createdAt;
   base.updatedAt = now;
