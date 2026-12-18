@@ -2069,3 +2069,9 @@ body { background: #a8dcf0; color: var(--ink); }
 .panel-mobility .panel-head { flex-wrap: wrap; }
 .panel-mobility .panel-head > div { flex: 1 1 180px; min-width: 0; }
 .panel-mobility .mobility-mode { grid-template-columns: minmax(118px, 1fr) 1.1fr auto; }
+.panel-mobility { width: min(560px, calc(100vw - 24px)); max-height: min(86dvh, calc(100dvh - 175px)); }
+@media (max-width: 640px) {
+  .panel-mobility { left: 7px; right: 7px; width: auto; z-index: 6; max-height: calc(100dvh - 150px); }
+  .action-label { font-size: 10px; letter-spacing: -0.2px; }
+  .hud-bottom { gap: 1px; padding: 5px 3px; }
+}
