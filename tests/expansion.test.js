@@ -7,7 +7,7 @@ import {
 import { EXPANSIONS, MALL_STAGES, SECTORS } from '../src/data/expansionConfig.js';
 import { ECONOMY_CONFIG } from '../src/data/economyConfig.js';
 import { UPGRADES_CONFIG, specialsForCategory } from '../src/data/upgradesConfig.js';
-import { createInitialState, sanitizeState } from '../src/state/gameState.js';
+import { createInitialState as createEmptyInitialState, sanitizeState } from '../src/state/gameState.js';
 import {
   buildStore, freeLots, isUnlocked, storeStatus, validatePlacement,
 } from '../src/systems/construction.js';
@@ -221,7 +221,7 @@ test('migração v5 → v14 preserva tudo e expansões persistem com lotes ocup�
     settings: { quality: 'media' },
   };
   const s = sanitizeState(v5, 100000);
-  assert.equal(s.version, 20);
+  assert.equal(s.version, 21);
   assert.equal(s.stats.money, 43210);
   assert.equal(s.stores.length, 2);
   assert.equal(s.stores[0].level, 3);
@@ -274,3 +274,19 @@ test('mapa completo com 15 lojas fatura positivo e XP de expansão conta', () =>
   assert.ok(mallProgress(state).level >= 6);
   assert.ok(state.stats.money >= 0, 'saldo nunca negativo');
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

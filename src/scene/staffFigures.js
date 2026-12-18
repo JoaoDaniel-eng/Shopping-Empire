@@ -56,8 +56,10 @@ function createStaffFigure(employee) {
     tie.castShadow = false;
     figure.add(shirt, tie);
   }
-  if (employee.role === 'supervisor' || employee.role === 'gerente') {
-    const badge = sphere(0.09, 0xf2b544, { roughness: 0.35 });
+  const tier = employee.careerTier ?? 0;
+  if (employee.role === 'supervisor' || employee.role === 'gerente' || tier >= 3) {
+    // Crachá cresce/brilha com a carreira: especialista prata, supervisor+ ouro.
+    const badge = sphere(tier >= 4 ? 0.12 : 0.09, tier >= 3 && tier < 4 ? 0xd9dee6 : 0xf2b544, { roughness: 0.35 });
     badge.position.set(0.2, 1.42, 0.3);
     badge.castShadow = false;
     figure.add(badge);

@@ -20,46 +20,59 @@ import { inventoryAlerts } from './inventory.js';
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const finite = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback);
 
+export const TUTORIAL_SUGGESTED_STORE = 'cafeteria';
+export const TUTORIAL_SUGGESTED_LOT = 'lote-cafe';
+
 export const TUTORIAL_STEPS = Object.freeze([
   Object.freeze({
-    id: 'construir-primeira-loja',
-    title: 'Construa sua primeira loja',
-    text: 'Toque em Construir e escolha uma loja para um lote livre da praça.',
-    target: 'construir',
-    action: 'store-built',
-    reviewAction: 'open-build',
+    id: 'abrir-construir',
+    title: 'Bem-vindo ao seu terreno! 👋',
+    text: 'A praça está vazia esperando você. Toque no botão Construir, destacado aqui embaixo.',
+    target: 'construir', action: 'open-build', reviewAction: 'open-build',
+  }),
+  Object.freeze({
+    id: 'escolher-loja',
+    title: 'Escolha sua primeira loja ☕',
+    text: 'O Café Aurora está destacado no catálogo: barato, rápido e perfeito para começar. Toque no card dele.',
+    target: 'construir', action: 'choose-store', reviewAction: 'open-build',
+    suggestedStoreId: TUTORIAL_SUGGESTED_STORE,
+  }),
+  Object.freeze({
+    id: 'escolher-lote',
+    title: 'Escolha onde ela vai ficar 📍',
+    text: 'A câmera voou até a praça e o lote indicado está destacado. Toque nele — ou em outro lote livre, se preferir.',
+    target: 'construir', action: 'choose-lot', reviewAction: 'open-build',
+    suggestedLotId: TUTORIAL_SUGGESTED_LOT,
+  }),
+  Object.freeze({
+    id: 'confirmar-loja',
+    title: 'Confirme a construção 🏗️',
+    text: 'Veja a prévia da loja no lote e toque em Confirmar para ela nascer de verdade.',
+    target: 'construir', action: 'store-built', reviewAction: 'open-build',
   }),
   Object.freeze({
     id: 'contratar',
     title: 'Reforce a equipe',
     text: 'Em Funcionários, contrate alguém e veja a projeção antes de confirmar.',
-    target: 'funcionarios',
-    action: 'staff-hired',
-    reviewAction: 'open-staff',
+    target: 'funcionarios', action: 'staff-hired', reviewAction: 'open-staff',
   }),
   Object.freeze({
     id: 'melhorar',
     title: 'Melhore uma loja',
     text: 'Em Melhorias, suba o nível de uma loja para vender mais.',
-    target: 'melhorias',
-    action: 'store-upgraded',
-    reviewAction: 'open-upgrades',
+    target: 'melhorias', action: 'store-upgraded', reviewAction: 'open-upgrades',
   }),
   Object.freeze({
     id: 'missoes',
     title: 'Siga as missões',
     text: 'Abra Missões para ver o próximo objetivo e resgatar recompensas.',
-    target: 'missoes',
-    action: 'open-missions',
-    reviewAction: 'open-missions',
+    target: 'missoes', action: 'open-missions', reviewAction: 'open-missions',
   }),
   Object.freeze({
     id: 'expandir',
     title: 'Prepare a expansão',
     text: 'Em Expansão, veja o próximo setor, o custo e o nível necessário.',
-    target: 'expansao',
-    action: 'open-expansion',
-    reviewAction: 'open-expansion',
+    target: 'expansao', action: 'open-expansion', reviewAction: 'open-expansion',
   }),
 ]);
 
@@ -91,8 +104,12 @@ function ensureGuidance(state) {
 function tutorialConditionMet(state, stepId) {
   const stats = state.missions?.stats ?? {};
   switch (stepId) {
-    case 'construir-primeira-loja':
-      return (state.stores?.length ?? 0) >= 2 || finite(stats.storesBuilt) >= 1;
+    case 'abrir-construir':
+    case 'escolher-loja':
+    case 'escolher-lote':
+    case 'confirmar-loja':
+      // Construiu (qualquer loja) por outro caminho: subpassos cumpridos.
+      return (state.stores?.length ?? 0) >= 1 || finite(stats.storesBuilt) >= 1;
     case 'contratar':
       return finite(stats.hires) >= 1;
     case 'melhorar':

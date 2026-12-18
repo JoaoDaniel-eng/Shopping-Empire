@@ -12,7 +12,7 @@ import { specialsForCategory } from '../src/data/upgradesConfig.js';
 import {
   REPUTATION_CATEGORIES, REPUTATION_CONFIG,
 } from '../src/data/reputationConfig.js';
-import { createInitialState, sanitizeState } from '../src/state/gameState.js';
+import { createInitialState as createEmptyInitialState, sanitizeState } from '../src/state/gameState.js';
 import {
   computeEconomy, estimateCandidate, footTrafficPerMin,
 } from '../src/systems/economy.js';
@@ -482,7 +482,7 @@ test('migração v7 → v14: deriva do estado, sem regredir nível nem spammar a
   delete v7.reputation;
 
   const migrated = sanitizeState(v7, 6000000);
-  assert.equal(migrated.version, 20);
+  assert.equal(migrated.version, 21);
   assert.ok(migrated.stats.reputation >= 64,
     `reputação derivada ${migrated.stats.reputation}`);
   assert.ok(migrated.stats.mallLevel >= 6, 'nível guardado não regride');
@@ -520,3 +520,19 @@ test('saneamento: reputação adulterada é limitada e decorações validadas', 
   assert.deepEqual(s.reputation.notified.storeRatings, { 'cafe-aurora': 80 });
   assert.equal(s.reputation.lastSyncAt, 7000000);
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

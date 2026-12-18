@@ -6,7 +6,7 @@ mecânicas de *Idle Bank Tycoon*, *Idle Supermarket Tycoon* e *Idle Theme
 Park Tycoon*, com apresentação caprichada no espírito de *Township* (sem
 copiar nenhum elemento protegido — tudo aqui é original).
 
-**Estado atual: Etapa 20 — produtos, estoque e abastecimento com fornecedores e reposição automática (sobre a Etapa 19).**
+**Estado atual: Etapa 21 — carreira/treinamento, começar do zero com tutorial guiado e padrão de clientes visível (sobre a Etapa 20).**
 Sobre a fundação (01), a construção (02), a economia (03), a equipe
 individual (05), as melhorias/progressão (06), a expansão do mapa (07) e
 as missões/conquistas (08), o shopping agora tem **reputação 0–100**
@@ -660,3 +660,56 @@ Detalhes em [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
   continua funcionando offline e é a fonte sem rede.
 - **Segurança**: o servidor guarda só o hash SHA-256 do código, valida
   versão/tamanho do save (máx. 1 MB) e limita requisições por IP.
+
+## Etapa 21 — Carreira, treinamento, começar do zero e padrão de clientes
+
+**Jogo novo começa do zero mesmo**: praça vazia, nenhuma loja
+pré-construída, R$ 25.000 no caixa. O tutorial virou guiado passo a
+passo com **balões de texto e destaques visuais**: balão aponta o botão
+Construir → card do **Café Aurora destacado** no catálogo ("Comece por
+aqui") → câmera voa até o **lote indicado** na praça → botão Confirmar
+pulsando; o balão avança a cada ação real concluída (8 passos, pulável,
+veterano não vê, rever nas Configurações). Save existente fica intocado —
+quem já tinha o Café continua com ele. Simulação do zero: 1ª loja no
+minuto 0 (sobram R$ 19.000), 2ª aos 6 min, 3ª aos 11, nível 2 aos 16,
+primeira expansão aos 26, primeira atração aos 126 e 1º andar aos 151.
+
+**Carreira de verdade, sem segundo sistema de funcionários**: cada
+funcionário de loja e pessoa operacional (segurança/limpeza/manutenção)
+tem XP acumulada (2 XP/min trabalhando, × atividade da loja), nível
+profissional 1–5, **carreira** Aprendiz → Funcionário → Profissional
+experiente → Especialista → Supervisor → Gerente (promoção exige XP +
+habilidades; supervisor/gerente só para quem já é do cargo — ninguém vira
+gerente automaticamente), moral 25–98 (treinar/promover sobe, sobrecarga
+desce devagar; efeito ×0,94–×1,05, sem demissão automática), turno
+(manhã/tarde/noite, cobertura da equipe ±4% no atendimento) e histórico
+de evolução. Experiência rende até +12% e o salário sobe com a carreira
+(×0,92–×1,85) **na mesma conta de salários de sempre**.
+
+**Especializações e treinamento**: 7 trilhas (vendas, atendimento,
+alimentação, estoque, segurança, limpeza/manutenção, liderança) com 25
+habilidades de efeito mensurável (ticket, velocidade, capacidade,
+satisfação, reposição/desconto no fornecedor, capacidade operacional),
+teto total de +30% por pessoa. São 10 treinamentos (R$ 350–3.200,
+10–50 min de jogo, requisitos de nível profissional e do shopping) que
+desbloqueiam/sobem habilidade e dão XP; avançado exige experiência.
+**Sinergia de equipe** por especializações distintas + especialistas, teto
++8% nas vendas. A ficha individual fica no painel Funcionários (XP, moral,
+habilidades, treinar, promover com motivo quando bloqueado, turnos,
+histórico) e o crachá 3D muda com a carreira. Offline, XP e treinamento
+avançam uma vez na coleta, limitados ao tempo contado × eficiência
+(teto 12h). São **99 conquistas** (6 novas de carreira/clientes) + diária
+de treinamento.
+
+**Padrão de clientes visível**: o fluxo de clientes/min é a mesma conta
+da economia, agora aberta no painel de Reputação — movimento base +
+**+4,2/min por loja aberta** + **+2,5/min por categoria extra** + nível
+do shopping + âncoras (teto +10%) + **beleza** (teto +6%, retorno
+decrescente) + reputação/popularidade + entretenimento + **marketing
+ativo** (some/decai ao acabar) + evento + qualidade (−3%/+2%) +
+estacionamento — cada parcela em clientes/min somando o total, com
+atendidos/esperando ao lado. Mais lojas, marketing e beleza aumentam o
+número de forma previsível, nenhum fator domina, e os visitantes no mapa
+acompanham o fluxo dentro do limite de performance. Save **v21** guarda
+carreira/XP/habilidades/moral/turnos/treinamentos; save antigo deriva XP
+do nível comprável sem perda.

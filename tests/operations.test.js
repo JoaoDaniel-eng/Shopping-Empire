@@ -24,7 +24,7 @@ import { visitorSatisfaction } from '../src/systems/reputation.js';
 import { metricValue } from '../src/systems/missions.js';
 import { baseRoster } from '../src/systems/staff.js';
 import {
-  createInitialState, sanitizeState, SAVE_VERSION,
+  createInitialState as createEmptyInitialState, sanitizeState, SAVE_VERSION,
 } from '../src/state/gameState.js';
 
 const NOW = 1_800_000_000_000;
@@ -339,14 +339,14 @@ test('livro-caixa: operação da segurança acumula uma vez, sem duplicar', () =
 });
 
 test('migração v15 → v16 sem sujeira/custo retroativo e saneamento', () => {
-  assert.equal(SAVE_VERSION, 20);
+  assert.equal(SAVE_VERSION, 21);
   const veteran = developedState();
   const raw = JSON.parse(JSON.stringify(veteran));
   raw.version = 15;
   delete raw.operations;
   const moneyBefore = raw.stats.money;
   const migrated = sanitizeState(raw, NOW);
-  assert.equal(migrated.version, 20);
+  assert.equal(migrated.version, 21);
   assert.equal(migrated.stats.money, moneyBefore);
   assert.equal(migrated.operations.occurrences.length, 0);
   assert.equal(migrated.economy.totalOperationalQualityCosts ?? 0, 0);
@@ -401,3 +401,19 @@ test('experiência sobe com tempo alocado e supervisor apoia as duas frentes', (
   assert.ok(veteran.expMinutes > 0);
   assert.ok(veteran.level >= 2, `nível ${veteran.level}`);
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

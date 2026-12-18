@@ -186,7 +186,7 @@ function createVisitorFigure(rand) {
  */
 export function createVisitors(count = AMBIENT_VISITORS) {
   const group = new THREE.Group();
-  const maxVisitors = count + 15 + 8; // +3 por setor + até 8 de popularidade
+  const maxVisitors = count + 15 + 8 + 14; // setores + popularidade + fluxo de clientes (Etapa 21)
   const walkers = [];
   for (let i = 0; i < maxVisitors; i++) {
     const rand = seeded(7919 * (i + 3) + 104729);
@@ -203,6 +203,7 @@ export function createVisitors(count = AMBIENT_VISITORS) {
   let activeCount = count;
   let unlockedCount = 0;
   let popularityBonus = 0;
+  let flowBonus = -10; // praça vazia: só passantes (Etapa 21)
   // LOD (polimento): de longe ou em qualidade baixa, só uma fração dos
   // agentes ambientes renderiza. A simulação/economia não muda; os agentes
   // de atração mais movimentados (primeiros da lista) ficam visíveis.
@@ -210,7 +211,7 @@ export function createVisitors(count = AMBIENT_VISITORS) {
   const perfVisible = (index, total) => index < Math.max(1, Math.ceil(total * performanceFraction));
   function refreshActiveCount() {
     activeCount = Math.min(
-      maxVisitors, count + unlockedCount * 3 + popularityBonus,
+      maxVisitors, Math.max(3, count + unlockedCount * 3 + popularityBonus + flowBonus),
     );
     walkers.forEach((walker, i) => {
       walker.figure.visible = i < activeCount && perfVisible(i, activeCount);
@@ -234,6 +235,13 @@ export function createVisitors(count = AMBIENT_VISITORS) {
     const bonus = Math.round(Math.min(100, Math.max(0, popularity)) / 100 * 8);
     if (bonus === popularityBonus) return;
     popularityBonus = bonus;
+    refreshActiveCount();
+  }
+  /** Fluxo real de clientes/min (Etapa 21): mapa acompanha a economia. */
+  function setCustomerFlow(perMin = 0) {
+    const bonus = Math.max(-10, Math.min(14, Math.round((perMin - 15) / 6)));
+    if (bonus === flowBonus) return;
+    flowBonus = bonus;
     refreshActiveCount();
   }
   // ── Descanso nas decorações do jogador (Etapa 11) ──────────────────────
@@ -952,6 +960,7 @@ export function createVisitors(count = AMBIENT_VISITORS) {
     get count() { return activeCount; },
     setUnlockedSectors,
     setPopularity,
+    setCustomerFlow,
     setPerformanceProfile(fraction = 1) {
       performanceFraction = Math.min(1, Math.max(0.2, fraction));
       refreshActiveCount();

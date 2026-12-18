@@ -62,7 +62,7 @@ export const STORE_CATALOG = Object.freeze([
     id: 'cafeteria', name: 'Café Aurora', kind: 'Cafeteria', category: 'alimentacao',
     description: 'Cafeteria acolhedora na praça principal, com mesas ao ar livre e vista para a fonte.',
     cost: 6000, avgTicket: 11, attractiveness: 1.0, staffBase: 3, capacity: 24,
-    unlock: { type: 'built' },
+    unlock: { type: 'start' },
     model: { style: 'cafe', icon: 'cup', accent: '#d96c4f' },
   },
   {

@@ -9,7 +9,7 @@ import {
   isRoleUnlocked, maxStaffFor, salaryScale, staffEffects, storeStaffSummary,
   upgradeCostFor, upgradeEmployee, validateHire,
 } from '../src/systems/staff.js';
-import { createInitialState, sanitizeState } from '../src/state/gameState.js';
+import { createInitialState as createEmptyInitialState, sanitizeState } from '../src/state/gameState.js';
 
 const approx = (actual, expected, tolerance = 0.01) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≈ ${expected}`);
@@ -296,7 +296,7 @@ test('migração v3 → v14 converte a contagem em quadro sem perder progresso',
     updatedAt: 3000,
   };
   const state = sanitizeState(v3, 9000);
-  assert.equal(state.version, 20);
+  assert.equal(state.version, 21);
   assert.equal(state.stats.money, 11500);
   assert.equal(state.settings.quality, 'media');
   assert.equal(state.economy.totalConstruction, 13500);
@@ -365,3 +365,19 @@ test('lucro positivo com equipes reforçadas e projeção honesta quando não co
   assert.equal(empty.salesPerMin, 0, 'sem equipe, sem vendas');
   assert.ok(empty.netPerMin > -12, 'aluguel cobre boa parte das despesas fixas e dos departamentos');
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

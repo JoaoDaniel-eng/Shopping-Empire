@@ -30,6 +30,7 @@ import { ECONOMY_CONFIG } from '../data/economyConfig.js';
 import { computeEconomy } from './economy.js';
 import { administrationEffects } from './administration.js';
 import { recordFinanceEvent, spendableMoney } from './financeCore.js';
+import { processCareer } from './career.js';
 import { simulateInventoryOffline } from './inventory.js';
 
 const OFF = ECONOMY_CONFIG.offline;
@@ -315,6 +316,9 @@ export function collectOfflineEarnings(state, now = Date.now()) {
   offline.totalCollected = round2(offline.totalCollected + pending.net);
   offline.collections += 1;
   offline.totalCountedMs += pending.countedMs;
+  // Etapa 21: equipe ganha XP e conclui treinamento na ausência, limitado
+  // ao tempo contado × eficiência (teto 12h) — uma vez, na coleta.
+  processCareer(state, Math.min(720, (pending.countedMs / 60000) * (pending.efficiency ?? 0.5)), now);
 
   state.stats.money = round2(Math.max(0, state.stats.money + pending.net));
   recordFinanceEvent(state, {

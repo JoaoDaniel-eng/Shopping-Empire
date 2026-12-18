@@ -271,6 +271,17 @@ export function simulateSession({
     milestones[id] = snapshot(state, minute);
   };
   mark('inicio', 0);
+  // Etapa 21: praça vazia — o jogador guiado constrói a primeira loja
+  // (Café Aurora, R$ 6.000 dos R$ 25.000 iniciais) no minuto zero.
+  const firstBuild = buildStore(state, 'cafeteria', 'lote-cafe');
+  if (firstBuild.ok) {
+    recordMissionEvent(state, 'build', { typeId: 'cafeteria' });
+    decisions.push({
+      minute: 0, kind: 'build', label: 'Construir Café Aurora (tutorial)',
+      cost: 6000, moneyAfter: round2(state.stats.money),
+    });
+    mark('primeiraLoja', 0);
+  }
   let loanInfo = null;
   if (loanTier) {
     const result = takeLoan(state, loanTier, startAt);

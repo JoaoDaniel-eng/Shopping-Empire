@@ -5,7 +5,7 @@
 // save v11 com migração/saneamento.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialState, sanitizeState, SAVE_VERSION } from '../src/state/gameState.js';
+import { createInitialState as createEmptyInitialState, sanitizeState, SAVE_VERSION } from '../src/state/gameState.js';
 import { computeEconomy, accrueEconomy, ledgerTotals } from '../src/systems/economy.js';
 import {
   adequacyTrafficFactor, buyParkingUpgrade, collectionEfficiency,
@@ -243,14 +243,14 @@ test('missões: conquistas e diária de infraestrutura com métricas reais', () 
 });
 
 test('save v14: trilhas/preço persistem; migração v10 sem receita retroativa', () => {
-  assert.equal(SAVE_VERSION, 20);
+  assert.equal(SAVE_VERSION, 21);
   const state = createInitialState(1000);
   state.stats.money = 100000;
   buyParkingUpgrade(state, 'vagas');
   buyParkingUpgrade(state, 'iluminacao');
   setParkingPrice(state, 10);
   const loaded = sanitizeState(JSON.parse(JSON.stringify(state)), 2000);
-  assert.equal(loaded.version, 20);
+  assert.equal(loaded.version, 21);
   assert.equal(loaded.parking.tracks.vagas, 1);
   assert.equal(loaded.parking.tracks.iluminacao, 1);
   assert.equal(loaded.parking.price, 10);
@@ -262,7 +262,7 @@ test('save v14: trilhas/preço persistem; migração v10 sem receita retroativa'
   delete v10.economy.totalParkingRevenue;
   delete v10.economy.totalInfrastructure;
   const migrated = sanitizeState(v10, 5000);
-  assert.equal(migrated.version, 20);
+  assert.equal(migrated.version, 21);
   assert.equal(infrastructureLevel(migrated), 0);
   assert.equal(migrated.parking.price, 5);
   assert.equal(migrated.economy.totalParkingRevenue, 0);
@@ -301,3 +301,19 @@ test('projeção bate com o resultado: preço e vagas mudam a economia de verdad
   assert.ok(relieved.trafficFactor > tight.trafficFactor);
   assert.ok(relieved.adequacyRatio > tight.adequacyRatio);
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

@@ -32,7 +32,7 @@ import { COMMERCIAL_EFFECTS } from '../data/commercialConfig.js';
 import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 import { ensureStoreInventory } from './inventory.js';
 
-/** Instância da loja inicial (já existe numa partida nova). */
+/** Instância legada do Café Aurora (saves antigos; partida nova nasce vazia — Etapa 21). */
 export function initialStores() {
   const def = storeDefById('cafeteria');
   return [{

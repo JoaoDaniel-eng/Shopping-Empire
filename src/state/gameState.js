@@ -95,6 +95,12 @@
 //   `economy.totalLoanReceived/totalLoanPayments/totalLoanInterest`.
 //   Save anterior migra sem dívida/reserva e com o histórico começando na
 //   migração — nenhum passado inventado; reserva nunca passa do saldo.
+// - v21 (Etapa 21): + `career` (estatísticas de treinamento/promoção) e
+//   campos de carreira por funcionário/pessoa operacional (XP, cargo de
+//   carreira, habilidades, moral, turno, treinamento, histórico). Partida
+//   NOVA nasce com a praça vazia (sem Café Aurora pré-construído) e tutorial
+//   guiado até a primeira loja; save existente é preservado como está
+//   (inclusive o Café Aurora de quem já jogava).
 // - v17 (polimento): + `guidance` (tutorial inicial, descobertas já vistas)
 //   e qualidade gráfica automática/baixa nas configurações. Save anterior
 //   nasce com tutorial concluído e descobertas marcadas: quem já joga não
@@ -148,17 +154,18 @@ import {
 import {
   createInventoryState, ensureAllStoreInventory, sanitizeInventoryState,
 } from '../systems/inventory.js';
+import { createCareerState, sanitizeCareerState } from '../systems/career.js';
 
 export { formatMoney };
 
 export const SAVE_KEY = 'shopping-empire-save';
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 21;
 
 export function createInitialState(now = Date.now()) {
   const state = {
     version: SAVE_VERSION,
     stats: { ...INITIAL_STATS },
-    stores: initialStores(),
+    stores: [], // Etapa 21: começa do zero, praça vazia
     economy: createLedger(now),
     camera: { targetX: 0, targetZ: 2, distance: 54 },
     settings: { quality: 'automatica' }, // 'automatica' | 'alta' | 'media' | 'baixa'
@@ -178,6 +185,7 @@ export function createInitialState(now = Date.now()) {
     commercial: createCommercialState(), // marcas/contratos/âncoras (Etapa 18)
     finance: createFinanceState(now), // finanças avançadas (Etapa 19)
     inventory: createInventoryState(), // produtos/estoque (Etapa 20)
+    career: createCareerState(), // evolução profissional (Etapa 21)
     offline: createOfflineState(now), // ganhos offline (Prompt 10)
     createdAt: now,
     updatedAt: now,
@@ -186,8 +194,8 @@ export function createInitialState(now = Date.now()) {
   // as diárias do dia nascem na abertura, escaladas pela economia real.
   ensureAllStoreInventory(state, now);
   sanitizeMissionState(state, null);
-  // Reputação (Prompt 09): shopping novo nasce "Local", com a pontuação
-  // derivada do estado inicial (só o Café Aurora aberto).
+  // Reputação (Prompt 09): shopping novo nasce com a pontuação derivada
+  // do estado inicial (praça vazia, sem loja).
   sanitizeReputationState(state, null, computeEconomy(state), now);
   return state;
 }
@@ -201,7 +209,7 @@ const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v);
  * - nível limitado a 1–10; builtAt inválido vira null;
  * - garante a loja inicial (Café Aurora) se o lote dela estiver livre.
  */
-export function sanitizeStores(rawStores, mallLevel = 1, floorsUnlocked = 0) {
+export function sanitizeStores(rawStores, mallLevel = 1, floorsUnlocked = 0, { legacyInitial = false } = {}) {
   const stores = [];
   const usedTypes = new Set();
   const usedLots = new Set();
@@ -250,9 +258,10 @@ export function sanitizeStores(rawStores, mallLevel = 1, floorsUnlocked = 0) {
       });
     }
   }
-  // A loja inicial sempre existe: se sumiu do save (ou é um save v1 sem
-  // `stores`) e o lote dela está livre, ela volta.
-  if (!usedTypes.has('cafeteria@0') && !usedLots.has('lote-cafe')) {
+  // Save legado (anterior à Etapa 21): o Café Aurora pré-construído era
+  // do jogador — se sumiu do save e o lote está livre, ele volta. Save
+  // v21+ com praça vazia é partida nova legítima e fica vazia.
+  if (legacyInitial && !usedTypes.has('cafeteria@0') && !usedLots.has('lote-cafe')) {
     stores.unshift(...initialStores());
   }
   // Ids duplicados (save adulterado) ganham sufixo único.
@@ -345,6 +354,7 @@ export function sanitizeState(raw, now = Date.now()) {
   base.architecture = sanitizeArchitectureState(raw.architecture);
   base.stores = sanitizeStores(
     raw.stores, base.stats.mallLevel, base.architecture.floorsUnlocked,
+    { legacyInitial: !(isFiniteNumber(raw.version) && raw.version >= 21) },
   );
 
   // Migração → v3: livro-caixa saneado. Save antigo (sem `economy`) começa
@@ -485,6 +495,12 @@ export function sanitizeState(raw, now = Date.now()) {
     base,
     isFiniteNumber(raw.version) && raw.version >= 20 ? raw.inventory : null,
     now,
+  );
+  // Evolução profissional (Etapa 21): campos de carreira saneados em
+  // funcionários/pessoas; save anterior deriva XP do nível/expMinutes.
+  sanitizeCareerState(
+    base,
+    isFiniteNumber(raw.version) && raw.version >= 21 ? raw.career : null,
   );
   if (isFiniteNumber(raw.createdAt)) base.createdAt = raw.createdAt;
   base.updatedAt = now;

@@ -30,7 +30,7 @@ import { popularityFor, visitorSatisfaction } from '../src/systems/reputation.js
 import { metricValue } from '../src/systems/missions.js';
 import { baseRoster } from '../src/systems/staff.js';
 import {
-  createInitialState, sanitizeState, SAVE_VERSION,
+  createInitialState as createEmptyInitialState, sanitizeState, SAVE_VERSION,
 } from '../src/state/gameState.js';
 
 const approx = (a, b, tol, msg) => assert.ok(
@@ -513,7 +513,7 @@ test('migração v13: departamentos merecidos com equipe mínima, sem custo retr
   const moneyBefore = raw.stats.money;
   const migrated = sanitizeState(raw, NOW);
   assert.equal(migrated.version, SAVE_VERSION);
-  assert.equal(SAVE_VERSION, 20);
+  assert.equal(SAVE_VERSION, 21);
   assert.equal(migrated.stats.money, moneyBefore, 'sem cobrança retroativa');
   const report = administrationReport(migrated);
   assert.equal(report.totals.departmentsUnlocked, 8);
@@ -574,3 +574,19 @@ test('missões e conquistas enxergam a administração; marketing com central re
   assert.ok(marketing.manager && marketing.headcount >= 1);
   assert.match(marketing.effectText, /Central de Marketing/);
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

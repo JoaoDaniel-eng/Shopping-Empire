@@ -36,6 +36,7 @@ import {
   securityInfraById,
 } from '../data/operationsConfig.js';
 import { recordFinanceEvent, spendableMoney } from './financeCore.js';
+import { careerFactor, defaultCareerFields, skillEffects } from './career.js';
 
 const CFG = OPERATIONS_CONFIG;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -231,7 +232,9 @@ function personCapacity(person) {
   const role = departmentRoleById(person.departmentId, person.roleId);
   if (!role) return 0;
   const level = clamp(1 + Math.floor(finite(person.expMinutes) / 240), 1, 5);
-  return role.capacity * finite(person.productivity, 1) * (1 + (level - 1) * 0.04);
+  // Etapa 21: XP/moral/habilidades de segurança/limpeza entram na capacidade.
+  return role.capacity * finite(person.productivity, 1) * (1 + (level - 1) * 0.04)
+    * careerFactor(person) * (1 + Math.min(0.2, skillEffects(person).operations));
 }
 
 function personView(person, areas) {
@@ -323,6 +326,7 @@ export function reconcileOperationPeople(state, now = Date.now()) {
         areaId: 'praca',
         productivity: round2(0.9 + (hashText(`op-${seq}`) % 23) / 100),
         expMinutes: 0,
+        ...defaultCareerFields(`op-${seq}`),
         appearanceSeed: hashText(`op-${seq}-visual`),
         hiredAt: now,
       };
@@ -835,9 +839,12 @@ export function syncOperations(state, now = Date.now(), options = {}) {
         100,
       ));
     }
-    // Experiência de quem está alocado trabalhando.
+    // Experiência de quem está alocado trabalhando (XP de carreira avança
+    // em processCareer; expMinutes é só deste sistema, sem duplicar).
     for (const person of ops.people) {
-      person.expMinutes = round1(clamp(finite(person.expMinutes) + minutes, 0, 1e7));
+      if (person.areaId) {
+        person.expMinutes = clamp(finite(person.expMinutes) + minutes, 0, 1e7);
+      }
     }
     if (!offline) maybeSpawnOccurrence(state, now, minutes, areas, notices);
   }

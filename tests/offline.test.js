@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ECONOMY_CONFIG } from '../src/data/economyConfig.js';
 import {
-  createInitialState, sanitizeState, saveState, loadState,
+  createInitialState as createEmptyInitialState, sanitizeState, saveState, loadState,
 } from '../src/state/gameState.js';
 import { computeEconomy, ledgerTotals } from '../src/systems/economy.js';
 import {
@@ -274,7 +274,7 @@ test('migração v8 → v14: sem ganho retroativo pelo tempo anterior', () => {
   raw.updatedAt = 0;
   const now = 7 * 24 * HOUR;
   const loaded = sanitizeState(raw, now);
-  assert.equal(loaded.version, 20);
+  assert.equal(loaded.version, 21);
   assert.equal(loaded.offline.lastAccessAt, now);
   assert.equal(loaded.offline.pending, null);
   assert.equal(loaded.offline.capLevel, 0);
@@ -346,3 +346,19 @@ test('relatório offline: estimativas, próximos níveis e formatação de dura�
   assert.equal(formatOfflineDuration(9 * HOUR + 12 * MIN), '9h 12min');
   assert.equal(formatOfflineDuration(2 * 24 * HOUR + 3 * HOUR), '2 dias e 3h');
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

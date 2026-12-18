@@ -123,6 +123,12 @@ import {
   startStorePromo, storeInventoryEntry,
 } from './systems/inventory.js';
 import { productsForType } from './data/productsConfig.js';
+import {
+  careerReport, careerTierOf, promotionAvailability, promoteEmployee,
+  setShift, skillCountOf, startTraining, trackForEmployee,
+  trainingAvailability, xpProgress,
+} from './systems/career.js';
+import { SKILL_TRACKS, TRAININGS, skillDefOf } from './data/careerConfig.js';
 import { createWorld } from './scene/world.js';
 import { createVisitors } from './scene/visitors.js';
 import { createStaffFigures } from './scene/staffFigures.js';
@@ -898,7 +904,8 @@ function financeRoute(route) {
 
 /** Relatório completo do painel de reputação (Prompt 09). */
 function reputationReport() {
-  return buildReputationReport(state, computeEconomy(state));
+  const report = computeEconomy(state);
+  return { ...buildReputationReport(state, report), customerFlow: report.customerFlow };
 }
 
 
@@ -1527,12 +1534,86 @@ function staffEffectText(person, def) {
 }
 
 /** Relatório completo de equipe para a HUD (quadro, candidatos, projeções). */
+function careerViewOf(employee, def) {
+  const progress = xpProgress(employee);
+  const tier = careerTierOf(employee);
+  const promotion = promotionAvailability(employee);
+  const trackId = trackForEmployee(employee, def);
+  return {
+    xp: progress.xp, professionalLevel: progress.level,
+    xpPercent: Math.round(progress.percent),
+    nextThreshold: progress.nextThreshold,
+    tierLabel: tier.label, tierIndex: employee.careerTier ?? 0,
+    morale: Math.round(employee.morale ?? 68),
+    shift: employee.shift ?? 'tarde',
+    trackLabel: SKILL_TRACKS[trackId]?.label ?? trackId,
+    skills: Object.entries(employee.skills ?? {})
+      .filter(([, level]) => level > 0)
+      .map(([skillId, level]) => ({ label: skillDefOf(skillId)?.label ?? skillId, level })),
+    skillCount: skillCountOf(employee),
+    training: employee.training
+      ? {
+        label: TRAININGS.find((t) => t.id === employee.training.trainingId)?.label,
+        remainingMinutes: Math.max(0, Math.ceil((employee.training.endsAt - Date.now()) / 60000)),
+      } : null,
+    trainings: TRAININGS.map((training) => {
+      const availability = trainingAvailability(state, employee, training);
+      return {
+        id: training.id, label: training.label, cost: training.cost,
+        durationMinutes: training.durationMinutes,
+        description: training.description,
+        ok: availability.ok, message: availability.message ?? null,
+      };
+    }),
+    promotion: {
+      ok: promotion.ok,
+      nextLabel: promotion.nextTier?.label ?? null,
+      message: promotion.message ?? null,
+    },
+    history: (employee.careerHistory ?? []).slice(-4).reverse(),
+  };
+}
+
+function careerAction(action, storeId, employeeId, value) {
+  accrueEconomy(state);
+  const ref = { storeId, employeeId };
+  let result;
+  if (action === 'training') result = startTraining(state, ref, value);
+  else if (action === 'promote') result = promoteEmployee(state, ref);
+  else if (action === 'shift') result = setShift(state, ref, value);
+  else return null;
+  if (!result.ok) {
+    hud.showToast(result.message, { error: true });
+    hud.refreshStaffViews();
+    return result;
+  }
+  const name = result.person.name;
+  afterStaffAction(action === 'training'
+    ? `${name} começou ${result.training.label} (${result.training.durationMinutes} min de jogo).`
+    : action === 'promote'
+      ? `${name} foi promovido(a) a ${result.tier.label}! Salário e moral subiram.`
+      : `${name} agora trabalha no turno ${value}.`);
+  return result;
+}
+
 function staffReport(storeId = null) {
   const report = computeEconomy(state);
   const summaries = state.stores.map((instance) => storeStaffSummary(state, instance));
   const selectedInstance = state.stores.find((s) => s.id === storeId)
     ?? state.stores.find((s) => s.id === selectedStoreId)
     ?? state.stores[0];
+  if (!selectedInstance) {
+    return {
+      money: state.stats.money,
+      totals: {
+        stores: 0, employees: 0, salariesPerMin: 0, departmentEmployees: 0,
+        departmentSalariesPerMin: 0, netPerMin: 0, automatedStores: 0,
+        moraleAvg: 68, promotionReady: 0, inTraining: 0,
+      },
+      administration: administrationReportForHud({ projections: false }),
+      stores: [], selectedStoreId: null, selected: null, candidates: [],
+    };
+  }
   const def = storeDefById(selectedInstance.typeId);
   const summary = summaries.find((s) => s.storeId === selectedInstance.id);
   const econ = report.stores.find((s) => s.storeId === selectedInstance.id);
@@ -1565,6 +1646,7 @@ function staffReport(storeId = null) {
         : role.uniform,
       initials: initialsOf(employee.name),
       upgradeCost,
+      career: careerViewOf(employee, def),
       canUpgrade: upgradeCost !== null && spendableMoney(state) >= upgradeCost,
       upgradeDeltaPerMin: upgradeProjection?.storeNetDeltaPerMin ?? 0,
       fireDeltaPerMin: fireProjection.storeNetDeltaPerMin,
@@ -1619,6 +1701,9 @@ function staffReport(storeId = null) {
       departmentSalariesPerMin: report.totals.departmentSalariesPerMin,
       netPerMin: report.totals.netPerMin,
       automatedStores: summaries.filter((s) => s.automationComplete).length,
+      moraleAvg: careerReport(state).moraleAvg,
+      promotionReady: careerReport(state).promotionReady,
+      inTraining: careerReport(state).inTraining,
     },
     administration: administrationReportForHud({ projections: false }),
     stores: summaries.map((s) => ({
@@ -1633,6 +1718,8 @@ function staffReport(storeId = null) {
       netPerMin: econ?.netPerMin ?? 0,
       productivityPercent: Math.round((econ?.productivity ?? 1) * 100),
       automationText: automationText(summary),
+      synergy: summary.effects.synergy,
+      shiftCoverage: summary.effects.shiftCoverage,
     },
     candidates,
   };
@@ -1822,6 +1909,7 @@ function syncProgression({ announce = true } = {}) {
     world.setReputationDecorations(reputation.decorations);
   }
   visitors.setPopularity(reputation.popularity.score);
+  visitors.setCustomerFlow(report.customerFlow?.totalPerMin ?? report.footTrafficPerMin);
   announceReputationEvents(reputation.events);
   const result = syncMallProgression(state);
   if (result.leveledUp && announce) {
@@ -2609,7 +2697,7 @@ function refreshPlacementBar() {
   });
 }
 
-function movePreview(lotId) {
+function movePreview(lotId, { user = false } = {}) {
   const def = storeDefById(placement.typeId);
   const lot = lotById(lotId);
   const validation = validatePlacement(state, placement.typeId, lotId);
@@ -2619,6 +2707,11 @@ function movePreview(lotId) {
   world.setPreview(def, lot, validation.ok);
   world.setBuildMode(true, freeLots(state, activeFloor).map((l) => l.id));
   refreshPlacementBar();
+  if (user) {
+    recordTutorialAction(state, 'choose-lot');
+    syncGuidance();
+    scheduleSave();
+  }
 }
 
 function startPlacement(typeId, { contractOptionId = null } = {}) {
@@ -2655,11 +2748,14 @@ function startPlacement(typeId, { contractOptionId = null } = {}) {
     return;
   }
   placement = { typeId, lotId: preferred.id, valid: true, message: '', contractOptionId };
+  recordTutorialAction(state, 'choose-store');
   hud.closeBuildMenu({ notify: false });
   hud.closePanel();
   deselectStore();
   movePreview(preferred.id);
   cameraControl.focusOn(preferred.x, preferred.z + 1, Math.min(cameraControl.goalDistance, 50));
+  syncGuidance();
+  scheduleSave();
 }
 
 function cancelPlacement({ silent = false } = {}) {
@@ -2696,6 +2792,8 @@ function confirmPlacement() {
   recordMissionEvent(state, 'build');
   if (result.contractFee) recordMissionEvent(state, 'contract');
   syncCommercialUnlocks(state, isUnlocked);
+  // Confirmar aceita o lote indicado (ou o escolhido no mapa).
+  recordTutorialAction(state, 'choose-lot');
   recordTutorialAction(state, 'store-built');
   // Inauguração especial (Etapa 16): loja importante ou atração nova pode
   // ganhar festa de inauguração na Central de Marketing, sem obrigação.
@@ -2791,7 +2889,7 @@ function handleTap(clientX, clientY) {
 
   if (placement) {
     if (pick.lotId) {
-      movePreview(pick.lotId);
+      movePreview(pick.lotId, { user: true });
       const lot = lotById(pick.lotId);
       cameraControl.focusOn(lot.x, lot.z + 1, Math.min(cameraControl.goalDistance, 50));
     } else {
@@ -2964,7 +3062,10 @@ function guidanceRoute(route, departmentId = null, storeId = null) {
   if (!hudRef) return;
   if (route === 'construir') {
     recordTutorialAction(state, 'open-build');
-    hud.openBuildMenu({ subtitle: 'Escolha um estabelecimento para um lote livre' });
+    hud.openBuildMenu({
+      subtitle: 'Escolha um estabelecimento para um lote livre',
+      tutorialStoreId: tutorialReport(state).step?.suggestedStoreId ?? null,
+    });
   } else if (route === 'atracoes') {
     hud.openBuildMenu({ subtitle: 'Atrações com sessão, fila e ingresso' });
     document.querySelector('[data-category="atracoes"]')?.click();
@@ -3188,6 +3289,7 @@ const hud = createHud(document.getElementById('hud'), {
       subtitle: activeFloor > 0
         ? `Escolha uma loja para o ${floorLabel(activeFloor)} (filiais permitidas)`
         : 'Escolha um estabelecimento para um lote livre do térreo',
+      tutorialStoreId: tutorialReport(state).step?.suggestedStoreId ?? null,
     });
   },
   getBuildCatalog: (filter = {}) => buildCatalogForHud(filter),
@@ -3254,6 +3356,7 @@ const hud = createHud(document.getElementById('hud'), {
   onHireStaff: hireStaffAction,
   onFireStaff: fireStaffAction,
   onUpgradeStaff: upgradeStaffAction,
+  onCareerAction: careerAction,
   onChooseStore: startPlacement,
   getCommercialReport: () => buildCommercialReport(state, computeEconomy(state)),
   onOpenStore: (storeId) => selectStore(storeId),
@@ -3610,7 +3713,7 @@ function screenPosition(x, y, z) {
 }
 
 window.__SHOPPING_EMPIRE__ = {
-  version: '0.20.0-etapa20',
+  version: '0.21.0-etapa21',
   guidanceReport: () => syncGuidance(),
   restartTutorial: () => { restartTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
   skipTutorial: () => { skipTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },

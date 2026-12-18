@@ -1232,3 +1232,36 @@ escala de porte em grupo interno não regrediram o LOD.
   com shopping desenvolvido, zero erros de console; capturas
   `screenshots/etapa20-*.png`). Simulação: 2ª loja 6 min, 3ª 11 min,
   nível 2 aos 13 min, expansão aos 21 min, 1º andar aos 156 min.
+
+### Etapa 21 — Carreira, começar do zero e padrão de clientes
+
+- **Carreira** (`src/data/careerConfig.js` + `src/systems/career.js`):
+  campos por pessoa (`xp`, `careerTier`, `skills`, `morale`, `shift`,
+  `training`, `careerHistory`) nos funcionários de loja e nas pessoas
+  operacionais existentes — sem segundo quadro nem segundo salário
+  (`employeeSalary` multiplica pelo fator da carreira; `staffEffects`
+  soma habilidades/sinergia/turnos com tetos; `personCapacity` usa
+  XP/moral/habilidade operacional; `restockEfficiency` usa a trilha de
+  estoque). `processCareer` roda no subpasso do `accrueEconomy` (XP ×
+  atividade real da loja, moral em deriva lenta, conclusão de
+  treinamento) e uma vez na coleta offline (teto 12h × eficiência).
+- **Começar do zero** (`gameState.js` + `guidance.js` + HUD/main): jogo
+  novo com `stores: []`; `sanitizeStores` só restaura o Café legado em
+  save < v21. Tutorial de 8 passos com balão, card sugerido destacado,
+  câmera no lote indicado e Confirmar pulsando; ações `open-build` /
+  `choose-store` / `choose-lot` (só toque do jogador) / `store-built`.
+- **Padrão de clientes** (`economy.js: customerFlowReport`): mesma conta
+  do fluxo, decomposta em parcelas sequenciais em clientes/min que somam
+  o total (base, lojas, variedade, nível, âncoras, beleza até +6%,
+  reputação, entretenimento, marketing/evento com teto combinado,
+  qualidade, estacionamento); painel de Reputação mostra a conta aberta
+  e `visitors.setCustomerFlow` ajusta os visitantes do mapa com teto.
+- **Save v21**: `state.career` (estatísticas) + campos por pessoa;
+  migração deriva XP do nível comprável/`expMinutes`, saneamento limita
+  XP/moral/habilidades/turno/treinamento.
+- **Verificação**: `tests/career.test.js` (9 testes) + suíte completa
+  288/288; `scripts/verify-etapa21.mjs` (headless: tutorial do zero
+  clicando, treinar/turno pela UI, painel de clientes = economia,
+  persistência, mobile, zero console; capturas `screenshots/etapa21-*.png`).
+  Simulação do zero: 1ª loja 0 min, 2ª 6, 3ª 11, nível 2 aos 16,
+  expansão 26, atração 126, 1º andar 151 min.

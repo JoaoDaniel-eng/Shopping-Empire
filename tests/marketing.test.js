@@ -27,7 +27,7 @@ import { metricValue } from '../src/systems/missions.js';
 import { attractionMetaOf } from '../src/data/entertainmentConfig.js';
 import { baseRoster } from '../src/systems/staff.js';
 import {
-  createInitialState, sanitizeState, SAVE_VERSION,
+  createInitialState as createEmptyInitialState, sanitizeState, SAVE_VERSION,
 } from '../src/state/gameState.js';
 
 const NOW = Date.now();
@@ -332,7 +332,7 @@ test('migração v14 sem custo retroativo e saneamento de ação adulterada/expi
   delete raw.marketing;
   const migrated = sanitizeState(raw, NOW);
   assert.equal(migrated.version, SAVE_VERSION);
-  assert.equal(SAVE_VERSION, 20);
+  assert.equal(SAVE_VERSION, 21);
   assert.deepEqual(migrated.marketing.activeCampaigns, []);
   assert.equal(migrated.economy.totalMarketingCosts ?? 0, 0);
 
@@ -376,3 +376,19 @@ test('missões enxergam o marketing e diária só com campanha contratável', ()
   assert.ok(report.segments.length === 7);
   assert.ok(report.adSpaces.length === 6);
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

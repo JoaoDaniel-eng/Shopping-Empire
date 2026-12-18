@@ -8,7 +8,7 @@ import {
   productivityFor,
 } from '../src/systems/economy.js';
 import { buildStore } from '../src/systems/construction.js';
-import { createInitialState, loadState, saveState } from '../src/state/gameState.js';
+import { createInitialState as createEmptyInitialState, loadState, saveState } from '../src/state/gameState.js';
 
 const approx = (actual, expected, tolerance = 0.51) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≈ ${expected}`);
@@ -244,3 +244,13 @@ test('estimativa do menu é a economia real da loja se ela abrir agora', () => {
   approx(estimateCandidate(state, 'cafeteria').netPerMin,
     computeEconomy(state).stores[0].netPerMin, 0.001);
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  return state;
+}
+

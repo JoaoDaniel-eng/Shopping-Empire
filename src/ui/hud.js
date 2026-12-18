@@ -842,6 +842,8 @@ export function createHud(root, callbacks) {
           <strong>${emp.name} <small>Nv. ${emp.level}</small></strong>
           <small>${emp.roleLabel}${emp.specialtyLabel ? ` · ${emp.specialtyLabel}` : ''} · ${emp.effectText}</small>
           <small>Salário ${formatMoneyPerMin(emp.salaryPerMin)}</small>
+          ${emp.career ? `<small class="career-line">${emp.career.tierLabel} · ${emp.career.trackLabel} · XP ${Math.floor(emp.career.xp)} (Nv. prof. ${emp.career.professionalLevel}) · moral ${emp.career.morale}/100 · turno ${emp.career.shift}</small>
+          <span class="progress-track factor-track" aria-hidden="true"><span class="progress-fill" style="width:${emp.career.xpPercent}%"></span></span>` : ''}
         </div>
         <div class="staff-actions">
           ${emp.upgradeCost === null
@@ -849,6 +851,23 @@ export function createHud(root, callbacks) {
             : `<button class="staff-btn" data-staff-upgrade="${emp.id}" ${emp.canUpgrade ? '' : 'disabled'}
                  title="Projeção ao evoluir">${ICONS.melhorias} Evoluir · ${formatMoney(emp.upgradeCost)}</button>
                <small class="staff-projection">${deltaText(emp.upgradeDeltaPerMin)}</small>`}
+          ${emp.career ? `<details class="career-details">
+            <summary>Ficha e carreira</summary>
+            <small>${emp.career.skills.length ? emp.career.skills.map((sk) => `${sk.label} Nv.${sk.level}`).join(' · ') : 'Nenhuma habilidade ainda — treine para especializar.'}</small>
+            ${emp.career.training ? `<small>Em treinamento: ${emp.career.training.label} · faltam ~${emp.career.training.remainingMinutes} min</small>` : `
+            <label class="career-training-label">Treinamento
+              <select data-career-training-select="${emp.id}">
+                ${emp.career.trainings.map((t) => `<option value="${t.id}" ${t.ok ? '' : 'disabled'}>${t.label} · ${formatMoney(t.cost)} · ${t.durationMinutes} min${t.ok ? '' : ` — ${t.message}`}</option>`).join('')}
+              </select>
+            </label>
+            <button class="staff-btn" data-career-train="${emp.id}">Treinar</button>`}
+            <button class="staff-btn" data-career-promote="${emp.id}" ${emp.career.promotion.ok ? '' : 'disabled'} title="${emp.career.promotion.message ?? ''}">${emp.career.promotion.nextLabel ? `Promover a ${emp.career.promotion.nextLabel}` : 'Topo da carreira'}</button>
+            ${emp.career.promotion.message ? `<small>${emp.career.promotion.message}</small>` : ''}
+            <div class="career-shifts" role="group" aria-label="Turno">
+              ${['manha', 'tarde', 'noite'].map((shift) => `<button class="staff-btn ${emp.career.shift === shift ? 'is-selected' : 'is-ghost'}" data-career-shift="${emp.id}:${shift}">${shift === 'manha' ? 'Manhã' : shift === 'tarde' ? 'Tarde' : 'Noite'}</button>`).join('')}
+            </div>
+            ${emp.career.history.length ? `<small>Histórico: ${emp.career.history.join(' · ')}</small>` : ''}
+          </details>` : ''}
           ${confirming
             ? `<button class="staff-btn is-danger" data-staff-fire-confirm="${emp.id}">Confirmar demissão</button>
                <button class="staff-btn" data-staff-fire-cancel>Manter</button>
@@ -922,6 +941,7 @@ export function createHud(root, callbacks) {
         </span>
       </div>
       <p class="automation-line ${sel.automationComplete ? 'is-complete' : ''}">${sel.automationText}</p>
+      ${sel.synergy ? `<p class="automation-line">Sinergia da equipe: +${(sel.synergy.bonus * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% nas vendas (${sel.synergy.tracks} especializações, teto +8%) · Turnos: ${sel.shiftCoverage.label} (${sel.shiftCoverage.factor >= 0.999 && sel.shiftCoverage.factor <= 1.001 ? 'sem efeito' : `${sel.shiftCoverage.factor > 1 ? '+' : ''}${((sel.shiftCoverage.factor - 1) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% no atendimento`})</p>` : ''}
       <div class="store-stats staff-summary">
         <div><small>Salários da loja</small><strong>${formatMoneyPerMin(sel.salariesPerMin)}</strong></div>
         <div class="is-net"><small>Lucro líquido</small><strong>${formatMoneyPerMin(sel.netPerMin)}</strong></div>
@@ -958,6 +978,9 @@ export function createHud(root, callbacks) {
         <div><small>Funcionários das lojas</small><strong>${t.employees}</strong></div>
         <div><small>Salários das lojas</small><strong>${formatMoneyPerMin(t.salariesPerMin)}</strong></div>
         <div class="is-net"><small>Lucro líquido</small><strong>${formatMoneyPerMin(t.netPerMin)}</strong></div>
+        <div><small>Moral média</small><strong>${Math.round(t.moraleAvg ?? 68)}/100</strong></div>
+        <div><small>Prontos p/ promoção</small><strong>${t.promotionReady ?? 0}</strong></div>
+        <div><small>Em treinamento</small><strong>${t.inTraining ?? 0}</strong></div>
       </div>
       <div class="build-tabs staff-store-tabs" role="tablist" aria-label="Loja da equipe">
         ${report.stores.map((store) => `
@@ -979,6 +1002,21 @@ export function createHud(root, callbacks) {
         staffStoreId = btn.dataset.staffStore;
         pendingFireKey = null;
         renderStaffPanel({ preserveScroll: false });
+      });
+    });
+    container.querySelectorAll('[data-career-train]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const select = container.querySelector(`[data-career-training-select="${btn.dataset.careerTrain}"]`);
+        if (select) callbacks.onCareerAction?.('training', staffStoreId, btn.dataset.careerTrain, select.value);
+      });
+    });
+    container.querySelectorAll('[data-career-promote]').forEach((btn) => {
+      btn.addEventListener('click', () => callbacks.onCareerAction?.('promote', staffStoreId, btn.dataset.careerPromote));
+    });
+    container.querySelectorAll('[data-career-shift]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [employeeId, shift] = btn.dataset.careerShift.split(':');
+        callbacks.onCareerAction?.('shift', staffStoreId, employeeId, shift);
       });
     });
     container.querySelectorAll('[data-staff-hire]').forEach((btn) => {
@@ -3169,6 +3207,17 @@ export function createHud(root, callbacks) {
         <div><small>Atração da popularidade</small><strong>${pop.extraVisitorsPerMin >= 0 ? '+' : ''}${pop.extraVisitorsPerMin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/min</strong></div>
         <div><small>Avaliação média das lojas</small><strong>${Math.round(report.averageRating)}/100</strong></div>
       </div>
+      ${report.customerFlow ? `<h3 class="finance-title">Clientes por minuto: a conta aberta (${report.customerFlow.totalPerMin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/min entrando)</h3>
+      <div class="factor-list">${report.customerFlow.parts.map((part) => `
+        <div class="factor-row">
+          <span class="factor-main"><strong>${part.label}</strong><small>${part.detail}</small></span>
+          <span class="factor-points">${part.value >= 0 ? '+' : '−'}${Math.abs(part.value).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}<small>/min</small></span>
+        </div>`).join('')}
+        <div class="factor-row">
+          <span class="factor-main"><strong>Total entrando · atendidos · esperando</strong><small>Mais lojas, marketing ativo e beleza aumentam a conta; estacionamento cheio e qualidade baixa freiam.</small></span>
+          <span class="factor-points">${report.customerFlow.totalPerMin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} · ${report.customerFlow.servedPerMin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} · ${report.customerFlow.waitingPerMin.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}<small>/min</small></span>
+        </div>
+      </div>` : ''}
       <h3 class="finance-title">O que forma a reputação (alvo ${Math.round(report.target)}/100)</h3>
       <div class="factor-list">${factorRows}</div>
       <h3 class="finance-title">Pontos positivos</h3>
@@ -3204,6 +3253,7 @@ export function createHud(root, callbacks) {
       Math.round(report.popularity.score),
       report.ratings.map((r) => Math.round(r.score)).join(','),
       Math.round(report.beauty?.beauty.score ?? 0),
+      Math.round((report.customerFlow?.totalPerMin ?? 0) * 2),
     ].join('|');
     const scroll = preserveScroll ? panel.scrollTop : 0;
     openPanelId = null;
@@ -3232,6 +3282,7 @@ export function createHud(root, callbacks) {
       Math.round(report.popularity.score),
       report.ratings.map((r) => Math.round(r.score)).join(','),
       Math.round(report.beauty?.beauty.score ?? 0),
+      Math.round((report.customerFlow?.totalPerMin ?? 0) * 2),
     ].join('|');
     if (signature !== reputationSignature) {
       renderReputationPanel({ preserveScroll: true });
@@ -3595,12 +3646,13 @@ export function createHud(root, callbacks) {
       const tier = entry.tier;
       const size = entry.size;
       return `
-      <article class="build-card is-${status}" data-store-card="${def.id}">
+      <article class="build-card is-${status} ${def.id === tutorialStoreId ? 'is-tutorial-suggested' : ''}" data-store-card="${def.id}">
         <div class="build-thumb">
           <img data-thumb="${def.id}" ${thumbnail ? `src="${thumbnail}"` : ''} alt="Modelo 3D de ${brand?.name ?? def.name}">
           ${status === 'bloqueada' ? `<span class="build-lock">${ICONS.lock}</span>` : ''}
           ${status === 'construida' ? `<span class="build-done">${ICONS.check}</span>` : ''}
           ${entry.anchor ? '<span class="build-anchor-badge">Âncora</span>' : ''}
+          ${def.id === tutorialStoreId ? '<span class="build-tutorial-badge">👉 Comece por aqui</span>' : ''}
         </div>
         <div class="build-card-body">
           <div class="build-brand-row">${logoChipHtml(brand)}<strong>${brand?.name ?? def.name}</strong></div>
@@ -3631,9 +3683,12 @@ export function createHud(root, callbacks) {
     });
   }
 
+  let tutorialStoreId = null;
   function openBuildMenu({
     subtitle = null, category = null, size = null, search = null, sort = null,
+    tutorialStoreId: suggested = undefined,
   } = {}) {
+    if (suggested !== undefined) tutorialStoreId = suggested;
     const hasPreset = category !== null || size !== null || search !== null || sort !== null;
     if (buildMenuOpen && !hasPreset) {
       closeBuildMenu();
@@ -3815,6 +3870,23 @@ export function createHud(root, callbacks) {
       <div class="store-actions">
         <button class="soft-button" data-decor-move="${entry.id}">${ICONS.expand} Mover (sem custo)</button>
         <button class="soft-button ${confirming ? 'is-danger' : ''}" data-decor-sell="${entry.id}">
+          ${emp.career ? `<details class="career-details">
+            <summary>Ficha e carreira</summary>
+            <small>${emp.career.skills.length ? emp.career.skills.map((sk) => `${sk.label} Nv.${sk.level}`).join(' · ') : 'Nenhuma habilidade ainda — treine para especializar.'}</small>
+            ${emp.career.training ? `<small>Em treinamento: ${emp.career.training.label} · faltam ~${emp.career.training.remainingMinutes} min</small>` : `
+            <label class="career-training-label">Treinamento
+              <select data-career-training-select="${emp.id}">
+                ${emp.career.trainings.map((t) => `<option value="${t.id}" ${t.ok ? '' : 'disabled'}>${t.label} · ${formatMoney(t.cost)} · ${t.durationMinutes} min${t.ok ? '' : ` — ${t.message}`}</option>`).join('')}
+              </select>
+            </label>
+            <button class="staff-btn" data-career-train="${emp.id}">Treinar</button>`}
+            <button class="staff-btn" data-career-promote="${emp.id}" ${emp.career.promotion.ok ? '' : 'disabled'} title="${emp.career.promotion.message ?? ''}">${emp.career.promotion.nextLabel ? `Promover a ${emp.career.promotion.nextLabel}` : 'Topo da carreira'}</button>
+            ${emp.career.promotion.message ? `<small>${emp.career.promotion.message}</small>` : ''}
+            <div class="career-shifts" role="group" aria-label="Turno">
+              ${['manha', 'tarde', 'noite'].map((shift) => `<button class="staff-btn ${emp.career.shift === shift ? 'is-selected' : 'is-ghost'}" data-career-shift="${emp.id}:${shift}">${shift === 'manha' ? 'Manhã' : shift === 'tarde' ? 'Tarde' : 'Noite'}</button>`).join('')}
+            </div>
+            ${emp.career.history.length ? `<small>Histórico: ${emp.career.history.join(' · ')}</small>` : ''}
+          </details>` : ''}
           ${confirming ? `Confirmar venda por ${formatMoney(entry.sellValue)}` : `Vender por ${formatMoney(entry.sellValue)}`}
         </button>
       </div>
@@ -3928,6 +4000,10 @@ export function createHud(root, callbacks) {
         Boolean(tutorial?.active && btn.dataset.action === tutorial.step?.target),
       );
     });
+    root.querySelector('[data-placement-confirm]')?.classList.toggle(
+      'tutorial-target', tutorial?.step?.id === 'confirmar-loja',
+    );
+    tutorialCard.classList.toggle('is-balloon', Boolean(tutorial?.active));
     if (tutorial?.active && tutorial.step) {
       dismissHint();
       tutorialCard.hidden = false;

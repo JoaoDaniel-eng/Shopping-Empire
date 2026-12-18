@@ -5,7 +5,7 @@ import { STORE_CATALOG, storeDefById } from '../src/data/catalog.js';
 import {
   CATEGORY_SUPPLY, SUPPLIERS, productsForType, supplierById,
 } from '../src/data/productsConfig.js';
-import { createInitialState, sanitizeState, SAVE_VERSION } from '../src/state/gameState.js';
+import { createInitialState as createEmptyInitialState, sanitizeState, SAVE_VERSION } from '../src/state/gameState.js';
 import { buildStore } from '../src/systems/construction.js';
 import { accrueEconomy, computeEconomy, ledgerTotals } from '../src/systems/economy.js';
 import {
@@ -238,7 +238,7 @@ test('fechar e voltar: offline vende, repõe e entrega dentro do teto', () => {
 });
 
 test('estoque e pedidos preservados no save v20; save antigo migra abastecido', () => {
-  assert.equal(SAVE_VERSION, 20);
+  assert.equal(SAVE_VERSION, 21);
   const state = richState();
   const product = productsForType(storeDefById('cafeteria'))[0];
   placeOrder(state, {
@@ -248,7 +248,7 @@ test('estoque e pedidos preservados no save v20; save antigo migra abastecido', 
   setProductPrice(state, 'cafe-aurora', product.id, product.defaultPrice * 1.5, NOW);
   const raw = JSON.parse(JSON.stringify(state));
   const loaded = sanitizeState(raw, NOW + MIN);
-  assert.equal(loaded.version, 20);
+  assert.equal(loaded.version, 21);
   assert.equal(loaded.inventory.orders.length, 1, 'pedido pendente preservado');
   assert.equal(loaded.inventory.orders[0].status, 'pendente');
   approx(
@@ -284,3 +284,19 @@ test('melhorias de armazenamento e exposição têm custo e efeito reais', () =>
   assert.ok(computeEconomy(state).stores[0].salesPerMin > salesBefore,
     'exposição aumenta a demanda');
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

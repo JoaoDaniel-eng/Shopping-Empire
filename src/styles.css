@@ -2013,3 +2013,34 @@ body { background: #a8dcf0; color: var(--ink); }
   .action-button { padding: 6px 1px 5px; }
   .action-label { font-size: 9px; letter-spacing: -0.4px; }
 }
+
+/* Etapa 21: balão do tutorial, card sugerido e ficha de carreira */
+.tutorial-card.is-balloon { border-radius: 22px 22px 22px 6px; }
+.tutorial-card.is-balloon::after {
+  content: ''; position: absolute; left: 34px; bottom: -12px;
+  border: 7px solid transparent; border-top-color: #f2c879; border-left-color: #f2c879;
+}
+.build-card.is-tutorial-suggested {
+  outline: 3px solid var(--gold); outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgba(242, 181, 68, 0.35);
+}
+.build-tutorial-badge {
+  position: absolute; top: 8px; left: 8px; z-index: 2;
+  background: var(--gold); color: #5a3b00; font-weight: 900; font-size: 12px;
+  padding: 4px 9px; border-radius: 999px; box-shadow: var(--shadow);
+}
+.placement-confirm.tutorial-target {
+  outline: 3px solid var(--gold); outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgba(242, 181, 68, 0.35);
+}
+.career-line { font-weight: 700; }
+.career-details { margin-top: 6px; display: grid; gap: 6px; }
+.career-details summary { cursor: pointer; font-weight: 800; min-height: 36px; }
+.career-training-label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 700; }
+.career-training-label select { min-height: 40px; border-radius: 10px; max-width: 100%; }
+.career-shifts { display: flex; gap: 6px; flex-wrap: wrap; }
+.career-shifts .staff-btn.is-selected { background: var(--teal, #2e7d7b); color: #fff; }
+.staff-row { flex-wrap: wrap; }
+.career-details { flex: 1 1 100%; width: 100%; min-width: 0; }
+.career-details .staff-btn { white-space: normal; }
+.career-training-label select { width: 100%; }

@@ -26,7 +26,7 @@ import {
 import { buySpecialUpgrade, specialsForStore } from '../src/systems/upgrades.js';
 import { visitorSatisfaction, popularityFor } from '../src/systems/reputation.js';
 import { metricValue } from '../src/systems/missions.js';
-import { createInitialState, sanitizeState, SAVE_VERSION } from '../src/state/gameState.js';
+import { createInitialState as createEmptyInitialState, sanitizeState, SAVE_VERSION } from '../src/state/gameState.js';
 import { baseRoster } from '../src/systems/staff.js';
 
 const approx = (a, b, tol, msg) => assert.ok(
@@ -391,7 +391,7 @@ test('evento: expira sem punir, entra em resfriamento e depois libera', () => {
 });
 
 test('migração v12 → v14: cinema/fliperama viram atrações sem perder nada', () => {
-  assert.equal(SAVE_VERSION, 20);
+  assert.equal(SAVE_VERSION, 21);
   const old = stateWith(['cafeteria', 'cinema', 'fliperama']);
   old.version = 12;
   delete old.entertainment;
@@ -400,7 +400,7 @@ test('migração v12 → v14: cinema/fliperama viram atrações sem perder nada'
   cinema.specialUpgrades = ['salas-premium']; // especial de categoria antigo
   const staffCount = cinema.staff.length;
   const migrated = sanitizeState(JSON.parse(JSON.stringify(old)));
-  assert.equal(migrated.version, 20);
+  assert.equal(migrated.version, 21);
   const migratedCinema = migrated.stores.find((s) => s.typeId === 'cinema');
   assert.ok(migratedCinema, 'cinema preservado');
   assert.equal(migratedCinema.level, 5);
@@ -478,3 +478,19 @@ test('métricas de missões/conquistas de entretenimento são reais', () => {
   assert.equal(metricValue(state, 'attractionVisitors'), 1234);
   assert.equal(metricValue(state, 'eventsCompleted'), 2);
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

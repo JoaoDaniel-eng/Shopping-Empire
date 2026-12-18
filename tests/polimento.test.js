@@ -15,6 +15,7 @@ import {
 } from '../src/state/gameState.js';
 import { accrueEconomy, computeEconomy } from '../src/systems/economy.js';
 import { baseRoster } from '../src/systems/staff.js';
+import { buildStore } from '../src/systems/construction.js';
 import { sanitizeAdministrationState } from '../src/systems/administration.js';
 import {
   estimateMarketingAction, startCampaign,
@@ -30,13 +31,13 @@ const NOW = Date.now();
 
 test('save v17: partida nova tem tutorial ativo e qualidade automática', () => {
   const state = createInitialState(NOW);
-  assert.equal(SAVE_VERSION, 20);
-  assert.equal(state.version, 20);
+  assert.equal(SAVE_VERSION, 21);
+  assert.equal(state.version, 21);
   assert.equal(state.settings.quality, 'automatica');
   const tutorial = tutorialReport(state);
   assert.equal(tutorial.active, true);
-  assert.equal(tutorial.step.id, 'construir-primeira-loja');
-  assert.equal(tutorial.totalSteps, 5);
+  assert.equal(tutorial.step.id, 'abrir-construir');
+  assert.equal(tutorial.totalSteps, 8);
 });
 
 test('save veterano migra sem tutorial, sem enxurrada e preservando qualidade manual', () => {
@@ -46,7 +47,7 @@ test('save veterano migra sem tutorial, sem enxurrada e preservando qualidade ma
     settings: { quality: 'media' },
     expansionsUnlocked: ['expansao-oeste', 'expansao-leste'],
   }, NOW);
-  assert.equal(veteran.version, 20);
+  assert.equal(veteran.version, 21);
   assert.equal(veteran.stats.money, 123456);
   assert.equal(veteran.settings.quality, 'media', 'escolha manual preservada');
   assert.equal(tutorialReport(veteran).active, false);
@@ -59,7 +60,7 @@ test('tutorial avança pela ação real, salva progresso e pode ser pulado/revis
   const state = createInitialState(NOW);
   // Ação errada não avança.
   recordTutorialAction(state, 'open-missions');
-  assert.equal(tutorialReport(state).step.id, 'construir-primeira-loja');
+  assert.equal(tutorialReport(state).step.id, 'abrir-construir');
   // Construir de verdade avança (condição real do estado).
   state.stores.push({
     id: 'nova', typeId: 'sorveteria', lotId: 'lote-2', level: 1,
@@ -82,10 +83,14 @@ test('tutorial avança pela ação real, salva progresso e pode ser pulado/revis
   restartTutorial(reloaded);
   assert.equal(tutorialReport(reloaded).stepIndex, 0);
   recordTutorialAction(reloaded, 'open-build');
+  assert.equal(tutorialReport(reloaded).step.id, 'escolher-loja');
+  recordTutorialAction(reloaded, 'open-build');
+  recordTutorialAction(reloaded, 'open-build');
+  recordTutorialAction(reloaded, 'open-build');
   assert.equal(tutorialReport(reloaded).step.id, 'contratar');
   skipTutorial(reloaded);
   assert.equal(tutorialReport(reloaded).status, 'pulado');
-  assert.equal(TUTORIAL_STEPS.length, 5);
+  assert.equal(TUTORIAL_STEPS.length, 8);
 });
 
 test('guia de objetivo reusa missão principal e leva à tela certa', () => {
@@ -119,8 +124,8 @@ test('descoberta avisa marketing/qualidade uma única vez, com rota direta', () 
   state.stats.mallLevel = 3;
   state.stats.reputation = 45;
   state.reputation = { ...state.reputation, score: 45 };
-  const types = ['sorveteria', 'roupas', 'cosmeticos', 'hamburgueria'];
-  const lots = ['lote-2', 'lote-3', 'lote-4', 'lote-5'];
+  const types = ['cafeteria', 'sorveteria', 'roupas', 'cosmeticos', 'hamburgueria'];
+  const lots = ['lote-cafe', 'lote-2', 'lote-3', 'lote-4', 'lote-5'];
   types.forEach((typeId, i) => {
     state.stores.push({
       id: `${typeId}-x`, typeId, lotId: lots[i], level: 1,
@@ -168,6 +173,7 @@ test('estruturas tardias custam mais; primeira expansão ficou mais acessível',
 
 test('custo administrativo inicial pesa menos que 8,5% da receita bruta', () => {
   const state = createInitialState(NOW);
+  buildStore(state, 'cafeteria', 'lote-cafe'); // primeira loja do tutorial
   const report = computeEconomy(state);
   const adminCost = report.totals.administrationPerMin;
   const share = adminCost / report.totals.grossPerMin;
@@ -178,6 +184,7 @@ test('custo administrativo inicial pesa menos que 8,5% da receita bruta', () => 
 
 function developedState() {
   const state = createInitialState(NOW);
+  buildStore(state, 'cafeteria', 'lote-cafe');
   state.stats.money = 2_000_000;
   state.stats.mallLevel = 7;
   state.stats.reputation = 75;

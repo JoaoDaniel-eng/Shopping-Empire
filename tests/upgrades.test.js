@@ -20,7 +20,7 @@ import {
   categoryForScore, popularityFor, reputationTarget,
 } from '../src/systems/reputation.js';
 import { maxStaffFor } from '../src/systems/staff.js';
-import { createInitialState, sanitizeState } from '../src/state/gameState.js';
+import { createInitialState as createEmptyInitialState, sanitizeState } from '../src/state/gameState.js';
 
 const approx = (actual, expected, tolerance = 0.51) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≈ ${expected}`);
@@ -309,7 +309,7 @@ test('migração v4 → v14 preserva lojas/equipe/dinheiro e saneia especiais', 
     updatedAt: 2,
   };
   const s = sanitizeState(v4, 1000000);
-  assert.equal(s.version, 20);
+  assert.equal(s.version, 21);
   assert.equal(s.stats.money, 12345);
   assert.equal(s.stores[0].level, 3, 'nível da loja preservado');
   assert.equal(s.stores[0].staff.length, 3, 'equipe preservada');
@@ -363,3 +363,19 @@ test('lucro continua positivo evoluindo lojas e comprando especiais', () => {
   assert.ok(state.economy.totalUpgrades > 0, 'melhorias no livro-caixa');
   assert.ok(state.stats.money >= 0, 'saldo nunca negativo');
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

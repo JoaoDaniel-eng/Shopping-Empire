@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createInitialState, sanitizeState, saveState, loadState } from '../src/state/gameState.js';
+import { createInitialState as createEmptyInitialState, sanitizeState, saveState, loadState } from '../src/state/gameState.js';
 import {
   architectureEffects, architectureReport, architectureStage, buyArchitectureUpgrade,
   buyFloor, circulationReport, floorAttractivenessFactor, floorUnlockStatus,
@@ -212,7 +212,7 @@ test('save v14: migração v11 sem perda e saneamento de andar bloqueado/inváli
   v11.version = 11;
   v11.stats.money = 123456;
   const migrated = sanitizeState(JSON.parse(JSON.stringify(v11)), 2000);
-  assert.equal(migrated.version, 20);
+  assert.equal(migrated.version, 21);
   assert.equal(migrated.stats.money, 123456);
   assert.equal(migrated.architecture.floorsUnlocked, 0);
   assert.equal(migrated.stores.length, 1);
@@ -265,3 +265,19 @@ test('relatório de arquitetura reúne andares, circulação e trilhas', () => {
   assert.ok(report.circulation.capacity > 0);
   assert.deepEqual(sanitizeArchitectureState(null).floorsUnlocked, 0);
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

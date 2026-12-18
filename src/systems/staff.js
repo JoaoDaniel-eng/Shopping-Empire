@@ -24,6 +24,10 @@ import {
 import { effectiveMallLevel, mallStaffSlotBonus } from './progression.js';
 import { brandOf, sizeOf } from '../data/commercialConfig.js';
 import { recordFinanceEvent, spendableMoney } from './financeCore.js';
+import {
+  careerFactor, careerSalaryFactor, defaultCareerFields, ensureCareer,
+  sanitizeCareerFields, shiftCoverage, skillEffects, teamSynergy,
+} from './career.js';
 
 const round2 = (v) => Math.round(v * 100) / 100;
 const round10 = (v) => Math.round(v / 10) * 10;
@@ -96,7 +100,9 @@ export function employeeSalary(employee, def, config = ECONOMY_CONFIG) {
   const managerFactor = employee.role === 'gerente'
     ? (managerDefById(employee.managerId)?.salaryFactor ?? 1)
     : 1;
-  return categorySalary * role.salaryMultiplier * salaryScale(employee.level) * managerFactor;
+  // Etapa 21: promoção de carreira sobe o salário (uma vez só, aqui).
+  return categorySalary * role.salaryMultiplier * salaryScale(employee.level)
+    * managerFactor * careerSalaryFactor(employee);
 }
 
 /** Força do bônus de um gerente nomeado (1 para funcionários comuns). */
@@ -130,12 +136,21 @@ export function staffEffects(roster, def, config = ECONOMY_CONFIG, staffConfig =
   for (const employee of roster ?? []) {
     const role = staffRoleById(employee.role);
     if (!role) continue;
-    const scale = effectScale(employee.level, staffConfig) * strengthOf(employee);
+    ensureCareer(employee);
+    const skills = skillEffects(employee);
+    const scale = effectScale(employee.level, staffConfig) * strengthOf(employee)
+      * careerFactor(employee);
     effects.headcount += 1;
     effects.roleCounts[role.id] += 1;
     effects.serviceWeight += role.serviceWeight * scale;
     effects.productivityWeight += role.productivityWeight * scale;
     effects.salariesPerMin += employeeSalary(employee, def, config);
+    effects.ticketBonus += skills.ticket;
+    effects.capacityBonus += skills.capacity;
+    effects.serviceBonus += skills.service;
+    effects.salesBonus += skills.sales;
+    effects.teamBonus += skills.team;
+    effects.satisfactionBonus = (effects.satisfactionBonus ?? 0) + skills.satisfaction;
     if (role.ticketBonus) effects.ticketBonus += role.ticketBonus * scale;
     if (role.capacityBonus) effects.capacityBonus += role.capacityBonus * scale;
     if (role.teamBonus) effects.teamBonus += role.teamBonus * scale;
@@ -151,6 +166,14 @@ export function staffEffects(roster, def, config = ECONOMY_CONFIG, staffConfig =
       if (specialty?.teamBonus) effects.teamBonus += specialty.teamBonus * scale;
     }
   }
+  // Etapa 21: sinergia de especialidades + cobertura de turnos (tetos).
+  const synergy = teamSynergy(roster, def);
+  const coverage = shiftCoverage(roster);
+  effects.synergy = synergy;
+  effects.shiftCoverage = coverage;
+  effects.salesBonus += synergy.bonus;
+  effects.serviceWeight *= coverage.factor;
+  effects.satisfactionBonus = Math.min(4, effects.satisfactionBonus ?? 0);
   effects.automationComplete = STAFF_ROLES.every((r) => effects.roleCounts[r.id] >= 1);
   if (effects.automationComplete) {
     effects.automationSalesBonus = staffConfig.automation.salesBonus;
@@ -185,6 +208,10 @@ function makeEmployee(id, name, role, level = 1, extra = {}) {
     managerId: extra.managerId ?? null,
     specialty: extra.specialty ?? null,
     hiredAt: extra.hiredAt ?? null,
+    // Etapa 21: carreira nasce junto (XP do nível inicial, turno distribuído).
+    ...defaultCareerFields(id),
+    xp: [0, 120, 320, 650, 1100][clamp(Math.round(level) || 1, 1, 5) - 1],
+    careerTier: role === 'gerente' ? 3 : role === 'supervisor' ? 2 : level >= 3 ? 1 : 0,
   };
 }
 
@@ -250,7 +277,7 @@ export function sanitizeRoster(rawStaff, def, storeLevel, storeId, mallLevel = 1
     if (seenIds.has(id)) id = `${id}-${roster.length + 1}`;
     seenIds.add(id);
     roleCounts[role.id] = (roleCounts[role.id] ?? 0) + 1;
-    roster.push(makeEmployee(
+    const employee = makeEmployee(
       id,
       typeof raw.name === 'string' && raw.name.trim()
         ? raw.name.trim().slice(0, 40)
@@ -262,7 +289,10 @@ export function sanitizeRoster(rawStaff, def, storeLevel, storeId, mallLevel = 1
         specialty,
         hiredAt: Number.isFinite(raw.hiredAt) && raw.hiredAt > 0 ? raw.hiredAt : null,
       },
-    ));
+    );
+    // Etapa 21: campos de carreira do save (ou derivados do nível antigo).
+    if (Number.isFinite(raw.xp) || raw.skills) sanitizeCareerFields(employee, raw);
+    roster.push(employee);
   }
   return roster;
 }

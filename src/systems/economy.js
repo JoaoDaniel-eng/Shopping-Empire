@@ -42,7 +42,8 @@ import { storeUpgradeEffects } from './upgrades.js';
 import { effectiveMallLevel } from './progression.js';
 import { popularityTrafficFactor } from './reputation.js';
 import { isLotUnlocked, sectorBonusFor } from './expansion.js';
-import { decorationSectorBonus } from './decoration.js';
+import { decorationEffects, decorationSectorBonus } from './decoration.js';
+import { processCareer } from './career.js';
 import { parkingReport } from './parking.js';
 import {
   attractionMetaOf, entertainmentDiversity, eventEffects, eventSalesFactor,
@@ -169,41 +170,96 @@ export function economyNow(state) {
   return Number.isFinite(mark) && mark > 0 ? mark : Date.now();
 }
 
-/** Fluxo de clientes/min que entra no shopping com as lojas atuais. */
-export function demandTrafficPerMin(state, config = ECONOMY_CONFIG, now = economyNow(state)) {
+/**
+ * Padrão de clientes (Etapa 21): a conta aberta do fluxo. Cada parcela é
+ * clientes/min de verdade, na ordem em que entra no cálculo — somando as
+ * parcelas chega-se exatamente ao fluxo usado pela economia (projeção =
+ * real). Lojas/variedade/nível somam; âncora, beleza, reputação,
+ * entretenimento, marketing, evento e qualidade multiplicam com tetos;
+ * estacionamento é o freio/acelerador final.
+ */
+export function customerFlowReport(state, config = ECONOMY_CONFIG, now = economyNow(state)) {
   const stores = state.stores ?? [];
-  if (stores.length === 0) return 0;
+  const f = config.footTraffic;
   const categories = new Set(
     stores.map((s) => storeDefById(s.typeId)?.category).filter(Boolean),
   );
-  const f = config.footTraffic;
-  const base = f.basePerMin
-    + f.perStorePerMin * stores.length
-    + f.perExtraCategoryPerMin * Math.max(0, categories.size - 1)
-    // Nível geral do shopping (Prompt 06): cada nível traz mais movimento.
-    + f.perMallLevelPerMin * Math.max(0, effectiveMallLevel(state) - 1);
-  // Popularidade (Prompt 09: reputação + lojas/variedade + expansões +
-  // nível) mexe no fluxo potencial — substitui o ajuste leve de reputação
-  // do Prompt 06 sem duplicar efeito. Começo aproximadamente neutro,
-  // complexo desenvolvido atraindo bem mais gente.
-  // Diversidade de entretenimento (Etapa 14): frentes/tipos de atração
-  // seguram o visitante e puxam fluxo, com teto; evento ativo atrai mais
-  // gente temporariamente. Ambos são fatores sobre a mesma demanda.
-  // Bônus temporários (evento de entretenimento + marketing) com teto
-  // combinado: campanha nenhuma multiplica visitante sem limite, e o fluxo
-  // extra ainda passa por estacionamento, capacidade e circulação.
-  const temporaryTrafficFactor = Math.min(
+  const parts = [];
+  const add = (id, label, value, detail = '') => {
+    parts.push({ id, label, value: round2(value), detail });
+    return value;
+  };
+  if (stores.length === 0) {
+    return {
+      parts, basePerMin: 0, demandPerMin: 0, totalPerMin: 0,
+      parkingFactor: 1, marketingFactor: 1, beautyScore: decorationEffects(state).beauty.score,
+      stores: 0, categories: 0, anchors: 0,
+    };
+  }
+  let flow = add('base', 'Movimento base da praça', f.basePerMin);
+  flow += add('lojas', `Lojas abertas (${stores.length})`, f.perStorePerMin * stores.length,
+    `+${f.perStorePerMin}/min por loja`);
+  flow += add('variedade', `Variedade de categorias (${categories.size})`,
+    f.perExtraCategoryPerMin * Math.max(0, categories.size - 1),
+    `+${f.perExtraCategoryPerMin}/min por categoria extra`);
+  flow += add('nivel', `Nível do shopping (${effectiveMallLevel(state)})`,
+    f.perMallLevelPerMin * Math.max(0, effectiveMallLevel(state) - 1));
+  const applyFactor = (id, label, factor, detail = '') => {
+    const delta = flow * (factor - 1);
+    flow += add(id, label, delta, detail);
+    return factor;
+  };
+  const anchors = anchorCount(state);
+  applyFactor('ancoras', `Lojas-âncora (${anchors})`, anchorTrafficFactor(state),
+    anchors ? 'destino do complexo, teto +10%' : 'nenhuma âncora ainda');
+  const decor = decorationEffects(state);
+  // Beleza (Etapa 21): efeito direto e visível no fluxo, retorno
+  // decrescente via aboveBase, teto +6% — além da popularidade existente.
+  const beautyFactor = 1 + decor.aboveBase * 0.06;
+  applyFactor('beleza', `Beleza do shopping (${Math.round(decor.beauty.score)}/100)`,
+    beautyFactor, 'decoração bem distribuída atrai, teto +6%');
+  applyFactor('reputacao', 'Reputação e popularidade', popularityTrafficFactor(state));
+  applyFactor('entretenimento', 'Entretenimento e atrações',
+    entertainmentDiversity(state).trafficFactor);
+  const marketing = marketingEffects(state, now);
+  const event = eventEffects(state, now);
+  const combined = Math.min(
     1 + MARKETING_CAPS.combinedTemporaryTrafficCap,
-    eventEffects(state, now).trafficFactor * marketingEffects(state, now).trafficFactor,
+    marketing.trafficFactor * event.trafficFactor,
   );
-  // Qualidade operacional (Etapa 17): shopping limpo/seguro/conservado
-  // atrai um pouco mais; área descuidada afasta um pouco (teto −3%/+2%).
-  // Âncoras (Etapa 18): destino do complexo inteiro, fluxo extra com teto.
-  return base * popularityTrafficFactor(state)
-    * entertainmentDiversity(state).trafficFactor
-    * temporaryTrafficFactor
-    * operationsEffects(state).trafficFactor
-    * anchorTrafficFactor(state);
+  const capScale = marketing.trafficFactor * event.trafficFactor > 0
+    ? combined / (marketing.trafficFactor * event.trafficFactor) : 1;
+  applyFactor('marketing', 'Marketing ativo',
+    1 + (marketing.trafficFactor - 1) * capScale,
+    marketing.active ? 'campanha no ar; decai ao acabar' : 'nenhuma campanha ativa');
+  applyFactor('evento', 'Evento especial',
+    1 + (event.trafficFactor - 1) * capScale,
+    event.active ? 'evento em andamento' : 'nenhum evento ativo');
+  applyFactor('qualidade', 'Limpeza, segurança e conservação',
+    operationsEffects(state).trafficFactor, 'teto −3%/+2%');
+  const demandPerMin = flow;
+  const parking = parkingReport(state, demandPerMin);
+  const parkingDelta = demandPerMin * (parking.trafficFactor - 1);
+  add('estacionamento', 'Estacionamento e acesso', parkingDelta,
+    parking.trafficFactor >= 1 ? 'vagas folgadas' : 'estacionamento apertado');
+  return {
+    parts,
+    basePerMin: round2(parts.slice(0, 4).reduce((sum, part) => sum + part.value, 0)),
+    demandPerMin: round2(demandPerMin),
+    totalPerMin: round2(demandPerMin + parkingDelta),
+    parkingFactor: parking.trafficFactor,
+    marketingFactor: marketing.trafficFactor,
+    beautyScore: decor.beauty.score,
+    beautyFactor,
+    stores: stores.length,
+    categories: categories.size,
+    anchors,
+  };
+}
+
+/** Fluxo de clientes/min que entra no shopping com as lojas atuais. */
+export function demandTrafficPerMin(state, config = ECONOMY_CONFIG, now = economyNow(state)) {
+  return customerFlowReport(state, config, now).demandPerMin;
 }
 
 /**
@@ -230,7 +286,8 @@ export function productivityFor(employees, staffBase, config = ECONOMY_CONFIG) {
  */
 export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(state)) {
   const instances = (state.stores ?? []).filter((s) => storeDefById(s.typeId));
-  const demandTraffic = demandTrafficPerMin(state, config, now);
+  const flowReport = customerFlowReport(state, config, now);
+  const demandTraffic = flowReport.demandPerMin;
   const parking = parkingReport(state, demandTraffic);
   const traffic = demandTraffic * parking.trafficFactor;
   const circulation = circulationReport(state, traffic);
@@ -421,6 +478,7 @@ export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(
         + prestige.satisfactionPoints
         + clusterBonus.satisfactionPoints
         + contract.satisfactionPoints
+        + (staff.satisfactionBonus ?? 0)
         + ((inst.floor ?? 0) > 0 ? circulation.satisfactionBonus : 0)
         + clamp((productivity - 1) * sat.productivityWeight,
           -sat.productivityBonusCap, sat.productivityBonusCap)
@@ -576,6 +634,11 @@ export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(
 
   return {
     footTrafficPerMin: traffic, demandTrafficPerMin: demandTraffic, parking,
+    customerFlow: {
+      ...flowReport,
+      servedPerMin: round2(totals.customersPerMin),
+      waitingPerMin: round2(Math.max(0, traffic - totals.customersPerMin)),
+    },
     circulation, architecture, stores, totals,
     entertainment: entertainmentDiversity(state),
     event: eventEffects(state, now),
@@ -635,8 +698,8 @@ export function estimateCandidate(state, typeId, lotId = null, config = ECONOMY_
     stores: [
       ...state.stores,
       {
-        id: `estimativa-${typeId}`, typeId, lotId: targetLot?.id ?? null, level: 1,
-        employees: def.staffBase, staff: baseRoster(def, `estimativa-${typeId}`),
+        id: targetLot ? `${typeId}-${targetLot.id}` : `estimativa-${typeId}`, typeId, lotId: targetLot?.id ?? null, level: 1,
+        employees: def.staffBase, staff: baseRoster(def, targetLot ? `${typeId}-${targetLot.id}` : `estimativa-${typeId}`),
         specialUpgrades: [], floor: targetLot?.floor ?? 0,
         builtAt: null,
         contract: options.contractOptionId
@@ -647,7 +710,7 @@ export function estimateCandidate(state, typeId, lotId = null, config = ECONOMY_
   };
   const hypotheticalReport = computeEconomy(hypothetical, config, economyNow(state));
   const estimate = hypotheticalReport.stores
-    .find((s) => s.storeId === `estimativa-${typeId}`) ?? null;
+    .find((s) => s.storeId === (targetLot ? `${typeId}-${targetLot.id}` : `estimativa-${typeId}`)) ?? null;
   if (estimate) {
     estimate.estimateLotId = targetLot?.id ?? null;
     // Líquido total do shopping com a loja hipotética (simulação de
@@ -800,6 +863,14 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
       if (row) row.supply += order.cost;
     }
     agg.deliveries += processDeliveries(state, stepEndMs).length;
+    // Etapa 21: XP/moral/treinamento pelo tempo trabalhado neste subpasso.
+    const activity = {};
+    for (const storeEcon of report.stores) {
+      activity[storeEcon.storeId] = storeEcon.allocatedCustomersPerMin > 0
+        ? clamp(storeEcon.customersPerMin / Math.max(1, storeEcon.allocatedCustomersPerMin) + 0.35, 0.25, 1.6)
+        : 0.4;
+    }
+    processCareer(state, stepMinutes, stepEndMs, activity);
   }
   const t = report.totals;
   const gross = agg.sales + agg.rent + agg.parking;

@@ -5,7 +5,7 @@ import {
   ACHIEVEMENTS, ACHIEVEMENT_CATEGORIES, DAILY_TEMPLATES, LEVEL_REWARDS,
   MAIN_MISSIONS,
 } from '../src/data/missionsConfig.js';
-import { createInitialState, sanitizeState } from '../src/state/gameState.js';
+import { createInitialState as createEmptyInitialState, sanitizeState } from '../src/state/gameState.js';
 import { buildStore } from '../src/systems/construction.js';
 import { accrueEconomy, computeEconomy } from '../src/systems/economy.js';
 import {
@@ -21,9 +21,9 @@ const approx = (actual, expected, tolerance = 0.01) => {
   assert.ok(Math.abs(actual - expected) <= tolerance, `esperado ~${expected}, veio ${actual}`);
 };
 
-test('configuração: 22 principais, 87 conquistas nas categorias, diárias variadas', () => {
+test('configuração: 22 principais, 99 conquistas nas categorias, diárias variadas', () => {
   assert.equal(MAIN_MISSIONS.length, 22);
-  assert.equal(ACHIEVEMENTS.length, 93); // +6 de estoque (Etapa 20)
+  assert.equal(ACHIEVEMENTS.length, 99); // +6 estoque (Etapa 20) +6 carreira/clientes (Etapa 21)
   for (const category of ACHIEVEMENT_CATEGORIES) {
     assert.ok(
       ACHIEVEMENTS.some((a) => a.category === category.id),
@@ -153,8 +153,13 @@ test('diária mede progresso desde a linha de base do dia e resgata uma vez', ()
   const statByMetric = {
     customersServed: 'customersServed', hires: 'hires',
     storeUpgrades: 'storeUpgrades', staffUpgrades: 'staffUpgrades',
+    departmentHires: 'departmentHires',
   };
-  if (easy.metric === 'revenueTotal') {
+  if (easy.metric === 'departmentHires') {
+    state.administration.stats.departmentHires += easy.target;
+  } else if (easy.metric === 'trainingsCompleted') {
+    state.career.stats.trainingsCompleted += easy.target;
+  } else if (easy.metric === 'revenueTotal') {
     state.economy.totalSales += easy.target;
   } else if (easy.metric === 'visitorSatisfaction' || easy.metric === 'reputation') {
     // Indicador subiu desde a linha de base do início do dia (Prompt 09).
@@ -305,7 +310,7 @@ test('migração v6 → v14: veterano mantém progresso e encontra recompensas p
     createdAt: DAY1.getTime() - 86400000,
     updatedAt: DAY1.getTime(),
   }, DAY1.getTime());
-  assert.equal(veteran.version, 20);
+  assert.equal(veteran.version, 21);
   assert.equal(veteran.missions.stats.storesBuilt, 2);
   assert.equal(veteran.missions.stats.expansions, 1);
   assert.ok(veteran.missions.stats.storeUpgrades >= 3);
@@ -368,3 +373,19 @@ test('notificações: avisa uma vez por recompensa pronta e resume na abertura',
   assert.equal(summarized.length, 1);
   assert.ok(summarized[0].includes('recompensas esperando'));
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

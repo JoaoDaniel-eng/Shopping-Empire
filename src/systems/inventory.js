@@ -31,6 +31,7 @@ import {
   SUPPLIERS, productsForType, supplierById,
 } from '../data/productsConfig.js';
 import { recordFinanceEvent, spendableMoney } from './financeCore.js';
+import { skillEffects } from './career.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -204,10 +205,16 @@ export function restockEfficiency(instance) {
   const roles = new Set(roster.map((m) => m.role));
   const complete = ['atendente', 'vendedor', 'caixa', 'supervisor', 'gerente']
     .every((role) => roles.has(role));
+  // Etapa 21: habilidades de estoque da equipe (desperdício/reposição).
+  const stockSkills = roster.reduce((acc, e) => {
+    const fx = skillEffects(e);
+    acc.discount += fx.discount; acc.restock += fx.restock; return acc;
+  }, { discount: 0, restock: 0 });
   const discount = clamp(
     (manager ? 0.02 + 0.01 * Math.max(0, (manager.level ?? 1) - 1) : 0)
-      + Math.min(0.02, supervisors * 0.01) + (complete ? 0.02 : 0),
-    0, 0.08,
+      + Math.min(0.02, supervisors * 0.01) + (complete ? 0.02 : 0)
+      + Math.min(0.045, stockSkills.discount),
+    0, 0.10,
   );
   return {
     discount,
@@ -216,7 +223,8 @@ export function restockEfficiency(instance) {
     automationComplete: complete,
     // Equipe eficiente repõe um pouco mais tarde sem risco (ponto preciso)
     // e com menos desperdício de capital parado.
-    minRatioFactor: complete ? 0.9 : manager ? 0.95 : 1,
+    minRatioFactor: clamp((complete ? 0.9 : manager ? 0.95 : 1)
+      - Math.min(0.08, stockSkills.restock * 0.4), 0.78, 1),
   };
 }
 

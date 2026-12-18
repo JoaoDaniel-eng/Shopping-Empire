@@ -83,6 +83,12 @@ export const METRIC_FORMAT = {
   productRevenue: 'money',
   autoRestocks: 'count',
   storageUpgrades: 'count',
+  // Etapa 21: carreira, treinamento e clientes.
+  trainingsCompleted: 'count',
+  promotions: 'count',
+  specialists: 'count',
+  moraleAvg: 'count',
+  customerFlowPerMin: 'count',
 };
 
 // ── Missões principais (sequência guiada, 20) ────────────────────────────────
@@ -225,6 +231,7 @@ export const ACHIEVEMENT_CATEGORIES = [
   { id: 'comercial', label: 'Marcas, contratos e âncoras', icon: 'store' },
   { id: 'financas', label: 'Finanças e crédito', icon: 'money' },
   { id: 'estoque', label: 'Produtos e estoque', icon: 'store' },
+  { id: 'carreira', label: 'Carreira e treinamento', icon: 'staff' },
 ];
 
 export const ACHIEVEMENTS = [
@@ -711,6 +718,37 @@ export const ACHIEVEMENTS = [
     title: 'Estoque ampliado', description: 'Compre 5 melhorias de armazenamento ou exposição.',
     metric: 'storageUpgrades', target: 5, reward: { money: 8000, xp: 130 },
   },
+  // Carreira e treinamento (Etapa 21)
+  {
+    id: 'primeiro-curso', category: 'carreira', icon: 'star',
+    title: 'Primeiro curso', description: 'Conclua o primeiro treinamento de um funcionário.',
+    metric: 'trainingsCompleted', target: 1, reward: { money: 1000, xp: 30 },
+  },
+  {
+    id: 'equipe-treinada', category: 'carreira', icon: 'staff',
+    title: 'Equipe treinada', description: 'Conclua 10 treinamentos da equipe.',
+    metric: 'trainingsCompleted', target: 10, reward: { money: 6000, xp: 120 },
+  },
+  {
+    id: 'primeira-promocao', category: 'carreira', icon: 'crown',
+    title: 'Promoção merecida', description: 'Promova um funcionário de carreira.',
+    metric: 'promotions', target: 1, reward: { money: 1500, xp: 40 },
+  },
+  {
+    id: 'especialistas', category: 'carreira', icon: 'target',
+    title: 'Time de especialistas', description: 'Tenha 5 especialistas ou acima trabalhando ao mesmo tempo.',
+    metric: 'specialists', target: 5, reward: { money: 12000, xp: 200 },
+  },
+  {
+    id: 'equipe-feliz', category: 'carreira', icon: 'check',
+    title: 'Equipe feliz', description: 'Alcance moral média de 85 na equipe.',
+    metric: 'moraleAvg', target: 85, reward: { money: 8000, xp: 140 },
+  },
+  {
+    id: 'fluxo-100', category: 'carreira', icon: 'visitors',
+    title: 'Shopping bombando', description: 'Alcance 100 clientes/min entrando no shopping (lojas, marketing e beleza).',
+    metric: 'customerFlowPerMin', target: 100, reward: { money: 15000, xp: 220 },
+  },
 ];
 
 export const achievementById = (id) => ACHIEVEMENTS.find((a) => a.id === id) ?? null;
@@ -798,6 +836,12 @@ export const DAILY_TEMPLATES = [
     title: 'Prateleira do dia', metric: 'productsSold',
     scale: { kind: 'customersPerMin', minutes: 8, min: 40 },
     describe: (target) => `Venda ${target} produtos nas lojas hoje.`,
+  },
+  {
+    id: 'carreira-facil', difficulty: 'facil', icon: 'star',
+    title: 'Capacitação do dia', metric: 'trainingsCompleted', target: 1,
+    requires: 'staff',
+    describe: () => 'Conclua 1 treinamento de funcionário hoje.',
   },
   {
     id: 'satisfacao-facil', difficulty: 'facil', icon: 'reputation',

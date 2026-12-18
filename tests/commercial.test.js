@@ -7,7 +7,7 @@ import {
   BRANDS, COMMERCIAL_EFFECTS, CONTRACT_OPTIONS, PRESTIGE_TIERS, STORE_SIZES,
   brandOf, brandTierOf, contractRequiredFor, isAnchorType, prestigeTierOf,
 } from '../src/data/commercialConfig.js';
-import { createInitialState, sanitizeState, SAVE_VERSION } from '../src/state/gameState.js';
+import { createInitialState as createEmptyInitialState, sanitizeState, SAVE_VERSION } from '../src/state/gameState.js';
 import {
   buildStore, catalogWithStatus, isUnlocked, requirementLabel, storeStatus,
   validatePlacement,
@@ -404,7 +404,7 @@ test('catálogo avançado: busca por nome/marca, filtro porte/categoria, ordena�
 });
 
 test('save v18: migração sem perda, sem contrato retroativo, saneamento', () => {
-  assert.equal(SAVE_VERSION, 20);
+  assert.equal(SAVE_VERSION, 21);
   const veteran = {
     version: 17,
     stats: { money: 123456, mallLevel: 6, reputation: 55 },
@@ -422,7 +422,7 @@ test('save v18: migração sem perda, sem contrato retroativo, saneamento', () =
     updatedAt: NOW,
   };
   const migrated = sanitizeState(veteran, NOW);
-  assert.equal(migrated.version, 20);
+  assert.equal(migrated.version, 21);
   assert.equal(migrated.stats.money, 123456);
   assert.equal(migrated.stores.length, 3);
   for (const store of migrated.stores) {
@@ -519,3 +519,19 @@ test('simulação sem regressão de ritmo com o catálogo expandido', () => {
     `primeira expansão aos ${expansion?.minute} min`);
   assert.ok(result.longestWait.minutes <= 10);
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

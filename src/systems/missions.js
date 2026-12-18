@@ -295,6 +295,27 @@ export function metricValue(state, metric, report = null) {
     case 'storageUpgrades':
       return (state.inventory?.stats?.storageUpgrades ?? 0)
         + (state.inventory?.stats?.displayUpgrades ?? 0);
+    // Etapa 21: carreira/clientes derivados do estado real.
+    case 'trainingsCompleted': return state.career?.stats?.trainingsCompleted ?? 0;
+    case 'promotions': return state.career?.stats?.promotions ?? 0;
+    case 'specialists': {
+      const people = [
+        ...stores.flatMap((store) => rosterOf(store)),
+        ...(state.operations?.people ?? []),
+      ];
+      return people.filter((person) => (person.careerTier ?? 0) >= 3).length;
+    }
+    case 'moraleAvg': {
+      const people = [
+        ...stores.flatMap((store) => rosterOf(store)),
+        ...(state.operations?.people ?? []),
+      ];
+      return people.length
+        ? Math.round(people.reduce((sum, person) => sum + (person.morale ?? 68), 0) / people.length)
+        : 0;
+    }
+    case 'customerFlowPerMin':
+      return Math.round(report?.customerFlow?.totalPerMin ?? report?.footTrafficPerMin ?? 0);
     default: return stats[metric] ?? 0;
   }
 }
@@ -601,7 +622,8 @@ const BASELINE_METRICS = [
   'architectureUpgrades', 'floorsBuilt', 'upperStoresBuilt', 'attractionVisitors',
   'departmentHires', 'departmentUpgrades', 'problemsResolved',
   'campaignsStarted', 'qualityResolved', 'contractsSigned',
-  'reserveDeposits', 'installmentsPaid', 'productsSold',
+  'reserveDeposits', 'installmentsPaid', 'productsSold', 'trainingsCompleted',
+  'promotions',
 ];
 
 /** Gera as 3 missões concretas do dia (determinístico pela data local). */

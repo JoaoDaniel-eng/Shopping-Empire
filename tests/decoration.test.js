@@ -11,7 +11,7 @@ import {
   decorationDefById,
 } from '../src/data/decorationConfig.js';
 import {
-  SAVE_VERSION, createInitialState, loadState, sanitizeState, saveState,
+  SAVE_VERSION, createInitialState as createEmptyInitialState, loadState, sanitizeState, saveState,
 } from '../src/state/gameState.js';
 import { computeEconomy, ledgerTotals } from '../src/systems/economy.js';
 import {
@@ -317,7 +317,7 @@ test('conquistas de decoração e diária elegível, sem quebrar resgates', () =
 });
 
 test('save v14: decorações persistem; migração v9 sem perda nem ganho inventado', () => {
-  assert.equal(SAVE_VERSION, 20);
+  assert.equal(SAVE_VERSION, 21);
   const state = decoratedPlaza();
   const storage = new Map();
   const fakeStorage = {
@@ -326,7 +326,7 @@ test('save v14: decorações persistem; migração v9 sem perda nem ganho invent
   };
   saveState(fakeStorage, state);
   const loaded = loadState(fakeStorage);
-  assert.equal(loaded.version, 20);
+  assert.equal(loaded.version, 21);
   assert.equal(loaded.decorations.length, 7);
   assert.equal(decorationBeauty(loaded).score, decorationBeauty(state).score);
 
@@ -336,7 +336,7 @@ test('save v14: decorações persistem; migração v9 sem perda nem ganho invent
   delete raw.decorations;
   delete raw.nextDecorationSeq;
   const migrated = sanitizeState(raw);
-  assert.equal(migrated.version, 20);
+  assert.equal(migrated.version, 21);
   assert.deepEqual(migrated.decorations, []);
   assert.equal(migrated.stats.money, old.stats.money);
   assert.equal(migrated.stores.length, old.stores.length);
@@ -385,3 +385,19 @@ test('relatório do catálogo: beleza, contagem/limite e áreas com bônus', () 
   assert.equal(plaza.count, 7);
   assert.ok(plaza.salesPercent > 0);
 });
+
+import { initialStores } from '../src/systems/construction.js';
+// Fixture pré-Etapa 21: mundo com Café Aurora já construído (save veterano).
+// O jogo novo de verdade nasce vazio — isso é testado em career/gameState.
+function createInitialState(now) {
+  const state = createEmptyInitialState(now);
+  state.stores.push(...initialStores());
+  const loaded = sanitizeState(JSON.parse(JSON.stringify(state)));
+  if (Number.isFinite(now)) {
+    loaded.economy.lastAccrualAt = now;
+    loaded.economy.lastSeenAt = now;
+    if (loaded.offline) loaded.offline.lastAccessAt = now;
+  }
+  return loaded;
+}
+

@@ -7,6 +7,15 @@ import {
 } from '../src/systems/construction.js';
 import { createInitialState } from '../src/state/gameState.js';
 
+// Etapa 21: jogo novo nasce vazio; estes testes partem do Café já construído.
+function stateWithCafe() {
+  const state = createInitialState();
+  buildStore(state, 'cafeteria', 'lote-cafe');
+  state.stats.money = 25000;
+  state.economy.totalConstruction = 0;
+  return state;
+}
+
 test('catálogo tem 44 estabelecimentos nas 8 categorias (Prompts 02 + 07 + Etapas 14 e 18)', () => {
   assert.equal(STORE_CATALOG.length, 44);
   assert.deepEqual(CATEGORIES.map((c) => c.id), ['alimentacao', 'moda', 'tecnologia', 'beleza', 'lazer', 'servicos', 'casa', 'saude']);
@@ -34,21 +43,22 @@ test('catálogo tem 44 estabelecimentos nas 8 categorias (Prompts 02 + 07 + Etap
   }
 });
 
-test('início: cafeteria construída, 4 opções disponíveis, resto bloqueado com requisito claro', () => {
+test('início do zero: praça vazia, cafeteria disponível, resto bloqueado com requisito claro', () => {
   const state = createInitialState();
+  assert.equal(state.stores.length, 0);
   const byId = Object.fromEntries(catalogWithStatus(state).map((e) => [e.def.id, e]));
-  assert.equal(byId.cafeteria.status, 'construida');
+  assert.equal(byId.cafeteria.status, 'disponivel');
   const available = Object.values(byId).filter((e) => e.status === 'disponivel');
   assert.deepEqual(
     available.map((e) => e.def.id).sort(),
-    ['hamburgueria', 'restaurante', 'roupas', 'sorveteria'],
+    ['cafeteria', 'hamburgueria', 'restaurante', 'roupas', 'sorveteria'],
   );
   for (const entry of Object.values(byId).filter((e) => e.status === 'bloqueada')) {
     assert.ok(entry.requirement.length > 5, entry.def.id);
   }
   assert.equal(requirementLabel(storeDefById('eletronicos')), 'Shopping nível 2');
   assert.equal(requirementLabel(storeDefById('cosmeticos')), 'Tenha 2 lojas no shopping');
-  assert.equal(freeLots(state).length, 4);
+  assert.equal(freeLots(state).length, 5);
 });
 
 test('saldo inicial permite construir mais de uma, mas não todas', () => {
@@ -64,7 +74,7 @@ test('saldo inicial permite construir mais de uma, mas não todas', () => {
 });
 
 test('construir deduz o custo, ocupa o lote e persiste na lista de lojas', () => {
-  const state = createInitialState();
+  const state = stateWithCafe();
   const result = buildStore(state, 'roupas', 'lote-4', 123456);
   assert.equal(result.ok, true);
   assert.equal(state.stats.money, 25000 - 9000);
@@ -85,7 +95,7 @@ test('construir deduz o custo, ocupa o lote e persiste na lista de lojas', () =>
 });
 
 test('sobreposição é impedida: lote ocupado, tipo repetido e lote inexistente', () => {
-  const state = createInitialState();
+  const state = stateWithCafe();
   assert.equal(validatePlacement(state, 'sorveteria', 'lote-cafe').reason, 'lote-ocupado');
   assert.equal(validatePlacement(state, 'cafeteria', 'lote-2').reason, 'ja-construida');
   assert.equal(validatePlacement(state, 'sorveteria', 'lote-99').reason, 'lote-invalido');
@@ -100,7 +110,7 @@ test('sobreposição é impedida: lote ocupado, tipo repetido e lote inexistente
 });
 
 test('loja bloqueada não constrói; desbloqueia ao atingir o requisito', () => {
-  const state = createInitialState();
+  const state = stateWithCafe();
   assert.equal(isUnlocked(storeDefById('cosmeticos'), state), false);
   assert.equal(buildStore(state, 'cosmeticos', 'lote-2').reason, 'bloqueada');
   const result = buildStore(state, 'sorveteria', 'lote-2');
@@ -117,7 +127,7 @@ test('loja bloqueada não constrói; desbloqueia ao atingir o requisito', () => 
 });
 
 test('saldo insuficiente bloqueia sem cobrar nada', () => {
-  const state = createInitialState();
+  const state = stateWithCafe();
   state.stats.money = 4000;
   assert.equal(storeStatus(storeDefById('sorveteria'), state), 'sem-saldo');
   const result = buildStore(state, 'sorveteria', 'lote-2');
@@ -128,7 +138,7 @@ test('saldo insuficiente bloqueia sem cobrar nada', () => {
 });
 
 test('praça inicial cheia sem expansão: sem lote livre, status vira sem-lote', () => {
-  const state = createInitialState();
+  const state = stateWithCafe();
   state.stats.money = 999999;
   for (const [typeId, lotId] of [
     ['sorveteria', 'lote-2'], ['hamburgueria', 'lote-3'],
