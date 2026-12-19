@@ -482,7 +482,7 @@ test('migração v7 → v14: deriva do estado, sem regredir nível nem spammar a
   delete v7.reputation;
 
   const migrated = sanitizeState(v7, 6000000);
-  assert.equal(migrated.version, 24);
+  assert.equal(migrated.version, 25);
   assert.ok(migrated.stats.reputation >= 64,
     `reputação derivada ${migrated.stats.reputation}`);
   assert.ok(migrated.stats.mallLevel >= 6, 'nível guardado não regride');

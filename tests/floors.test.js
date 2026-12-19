@@ -212,7 +212,7 @@ test('save v14: migração v11 sem perda e saneamento de andar bloqueado/inváli
   v11.version = 11;
   v11.stats.money = 123456;
   const migrated = sanitizeState(JSON.parse(JSON.stringify(v11)), 2000);
-  assert.equal(migrated.version, 24);
+  assert.equal(migrated.version, 25);
   assert.equal(migrated.stats.money, 123456);
   assert.equal(migrated.architecture.floorsUnlocked, 0);
   assert.equal(migrated.stores.length, 1);

@@ -1454,3 +1454,63 @@ escala de porte em grupo interno não regrediram o LOD.
   benefício/evento/resgate pela interface, especiais no mapa,
   persistência, draw calls, zero console; capturas
   `screenshots/etapa25-*.png`).
+
+### Etapa 26 — Calendário sazonal, datas comemorativas e grandes eventos
+
+- **Dados/sistema**: `src/data/seasonalConfig.js` (calendário interno:
+  1 dia = 5 min de jogo, mês 30 dias, ano 360 dias/1.800 min, nascimento
+  em 15 nov ano 1; 25 datas com janela/tema/categorias/produto/atividade/
+  cosmético; 5 níveis de qualidade com custo/capacidade/operação/
+  exigências; tetos fluxo +12%, vendas 1,18, popularidade +5) e
+  `src/systems/seasonal.js` (data/janelas/edições, organizar com kit
+  inicial de produto temático e objetivo escalado por fluxo×duração×
+  nível, atividade, campanha via `startCampaign('campanha-sazonal')`,
+  recompensa uma vez com cosmético permanente, finalizar edição uma vez
+  preservando pendente, `processSeasonal` só com tempo de jogo
+  processado, relatório e saneamento).
+- **Integrações**: parcela `sazonal` na conta aberta
+  (`customerFlowReport`, partes somam o total; sem organizar = 0);
+  `seasonalSalesFactor` dentro do `Math.min(combinedTemporarySalesCap)`
+  existente; custo operacional central `totals.seasonalCostPerMin` →
+  despesas/líquido uma vez; produto temático via `storeProducts` em
+  `inventory.js` (cesta, pedido, reposição automática, preço, relatório,
+  alertas, saneamento de linhas/pedidos sazonais; consumo devolve
+  `thematicUnits`); `processSeasonal` em cada subpasso de
+  `accrueEconomy` com visitantes/receita/unidades reais e na coleta
+  offline (minutos contados × eficiência, teto 720); popularidade parte
+  `seasonal` (teto +5); finanças categoria `sazonal`, livro-caixa
+  `totalSeasonalCosts`/`totalSeasonalRewards`; campanha
+  `campanha-sazonal` no catálogo de marketing (13 campanhas); missões
+  métricas `seasonalEvents`, `seasonalActivities`, `thematicUnits`,
+  `seasonalCosmetics`, `anniversaries`, 6 conquistas (123) + diária
+  `eventos-facil` (só com comemoração organizada); descoberta
+  `sistema:eventos` no objetivo guiado; especiais/influenciadores e
+  concorrência seguem nos sistemas existentes e tetos combinados.
+- **Cena/performance**: `src/scene/seasonalLayer.js` (temas modelados
+  por data ao redor da fonte/entrada/arco, cosmético equipado permanente,
+  reconstrução só por assinatura tema/nível/cosmético/qualidade,
+  `mergeStaticGroup` por material, partículas `THREE.Points` com teto
+  220/140/70, fogueira animada fora da fusão) e acessórios sazonais em
+  `visitors.js` (`setSeasonalTheme`, parte dos visitantes + crianças das
+  famílias, sem agente novo); draw calls medidos nas mesmas vistas com
+  Natal ativo no `verify-etapa26`.
+- **Painel**: `src/ui/seasonalPanel.js` (Calendário/Evento/Decoração/
+  Resultados) via botão **Eventos** (11ª ação; celular em duas fileiras
+  de 6), atualização por assinatura estrutural sem desanexar botões;
+  ações organizar/atividade/campanha/resgate/cosmético pelo `main.js`.
+- **Save v25**: `state.seasonal` (calendário, organizada, atividade,
+  edições/progresso, recompensas pendentes, cosméticos/equipado,
+  histórico, estatísticas) + totais sazonais do livro-caixa; migração de
+  save anterior nasce em 15 nov ano 1 sem custo/recompensa retroativa;
+  saneamento valida eventos/cosméticos/edições e deduplica pendentes.
+- **Verificação**: `tests/seasonal.test.js` (calendário anual/ano
+  jogável, nascimento sem choque, organizar/decoração/fluxo com teto,
+  níveis/exigências, produto temático do estoque real, atividade +
+  campanha no marketing, objetivo/recompensa/encerramento/cosmético
+  preservado, pendente pós-save, repetição no ano seguinte, temas
+  Natal/Halloween/Junina, aniversário, offline com teto, migração/
+  saneamento, tetos combinados, ritmo inicial) +
+  `scripts/verify-etapa26.mjs` (headless desktop/mobile: Central de
+  Eventos, organizar Natal/atividade/campanha/recompensa pela interface,
+  Natal e Halloween no mapa, persistência v25, draw calls com evento
+  ativo, zero console; capturas `screenshots/etapa26-*.png`).

@@ -25,8 +25,8 @@ function stateWithCafe() {
 
 test('jogo novo nasce do zero: praça vazia, sem Café pré-construído', () => {
   const state = createInitialState(T0);
-  assert.equal(state.version, 24);
-  assert.equal(SAVE_VERSION, 24);
+  assert.equal(state.version, 25);
+  assert.equal(SAVE_VERSION, 25);
   assert.equal(state.stores.length, 0);
   assert.equal(state.stats.money, 25000);
   assert.equal(computeEconomy(state).customerFlow.totalPerMin, 0);
@@ -182,7 +182,7 @@ test('save v21 preserva carreira; migração v20 deriva sem perda', () => {
   }
   old.stores[0].staff[0].level = 3;
   const migrated = sanitizeState(old);
-  assert.equal(migrated.version, 24);
+  assert.equal(migrated.version, 25);
   assert.ok(migrated.stores[0].staff[0].xp >= 320);
   // Adulterado é saneado.
   const tampered = JSON.parse(JSON.stringify(state));

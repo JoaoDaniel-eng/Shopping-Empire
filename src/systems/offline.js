@@ -34,6 +34,7 @@ import { processCareer } from './career.js';
 import { simulateInventoryOffline } from './inventory.js';
 import { processCompetition } from './competition.js';
 import { processSpecialVisitors } from './specialVisitors.js';
+import { processSeasonal } from './seasonal.js';
 
 const OFF = ECONOMY_CONFIG.offline;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -344,6 +345,19 @@ export function collectOfflineEarnings(state, now = Date.now()) {
     Math.min(720, (pending.countedMs / 60000) * (pending.efficiency ?? 0.5)),
     now,
     { offline: true },
+  );
+  // Etapa 26: o calendário interno anda proporcional ao tempo contado ×
+  // eficiência (teto 12h), uma vez na coleta — a edição pode encerrar na
+  // ausência preservando recompensa pendente; relógio alterado não gera
+  // recompensa além do teto offline de sempre.
+  processSeasonal(
+    state,
+    Math.min(720, (pending.countedMs / 60000) * (pending.efficiency ?? 0.5)),
+    now,
+    {
+      customersServed: pending.customersServed ?? 0,
+      revenue: pending.sales ?? 0,
+    },
   );
   // Passageiros de ônibus da ausência contam uma vez, na coleta.
   if (state.mobility?.stats && pending.busPassengers > 0) {

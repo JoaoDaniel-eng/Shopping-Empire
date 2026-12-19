@@ -253,6 +253,7 @@ export const ACHIEVEMENT_CATEGORIES = [
   { id: 'mobilidade', label: 'Mobilidade e transporte', icon: 'mobilidade' },
   { id: 'concorrencia', label: 'Concorrência e mercado regional', icon: 'trophy' },
   { id: 'relacionamento', label: 'Clientes VIP e relacionamento', icon: 'crown' },
+  { id: 'sazonal', label: 'Calendário sazonal e eventos', icon: 'star' },
 ];
 
 export const ACHIEVEMENTS = [
@@ -858,6 +859,37 @@ export const ACHIEVEMENTS = [
     title: 'Clube VIP', description: 'Tenha 6 clientes fiéis ou acima frequentando o shopping.',
     metric: 'loyalCustomers', target: 6, reward: { money: 18000, xp: 320 },
   },
+  // Calendário sazonal (Etapa 26)
+  {
+    id: 'primeira-comemoracao', category: 'sazonal', icon: 'star',
+    title: 'Primeira comemoração', description: 'Organize uma data comemorativa do calendário.',
+    metric: 'seasonalEvents', target: 1, reward: { money: 2500, xp: 60 },
+  },
+  {
+    id: 'ano-festivo', category: 'sazonal', icon: 'star',
+    title: 'Ano festivo', description: 'Organize 6 datas comemorativas.',
+    metric: 'seasonalEvents', target: 6, reward: { money: 12000, xp: 240 },
+  },
+  {
+    id: 'praca-animada', category: 'sazonal', icon: 'spark',
+    title: 'Praça animada', description: 'Realize 5 atividades temáticas (feiras, shows, desfiles…).',
+    metric: 'seasonalActivities', target: 5, reward: { money: 8000, xp: 170 },
+  },
+  {
+    id: 'vitrine-tematica', category: 'sazonal', icon: 'store',
+    title: 'Vitrine temática', description: 'Venda 500 produtos temáticos das datas comemorativas.',
+    metric: 'thematicUnits', target: 500, reward: { money: 9000, xp: 190 },
+  },
+  {
+    id: 'colecionador-sazonal', category: 'sazonal', icon: 'trophy',
+    title: 'Colecionador sazonal', description: 'Desbloqueie 4 cosméticos permanentes de datas comemorativas.',
+    metric: 'seasonalCosmetics', target: 4, reward: { money: 15000, xp: 300 },
+  },
+  {
+    id: 'aniversario-celebrado', category: 'sazonal', icon: 'trophy',
+    title: 'Aniversário celebrado', description: 'Organize o aniversário do shopping.',
+    metric: 'anniversaries', target: 1, reward: { money: 10000, xp: 220 },
+  },
   {
     id: 'fluxo-100', category: 'carreira', icon: 'visitors',
     title: 'Shopping bombando', description: 'Alcance 100 clientes/min entrando no shopping (lojas, marketing e beleza).',
@@ -975,6 +1007,12 @@ export const DAILY_TEMPLATES = [
     title: 'Clientes do dia', metric: 'specialVisits', target: 2,
     requires: 'specialVisitorsReady',
     describe: () => 'Receba 2 visitas de clientes especiais hoje (veja o botão Clientes).',
+  },
+  {
+    id: 'eventos-facil', difficulty: 'facil', icon: 'star',
+    title: 'Data comemorativa', metric: 'seasonalActivities', target: 1,
+    requires: 'seasonalReady',
+    describe: () => 'Realize 1 atividade temática da data organizada hoje (botão Eventos).',
   },
   {
     id: 'satisfacao-facil', difficulty: 'facil', icon: 'reputation',

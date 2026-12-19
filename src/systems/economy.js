@@ -73,6 +73,9 @@ import { competitionFlow, processCompetition } from './competition.js';
 import {
   processSpecialVisitors, programEffects, specialFlow, storeSpecialFactor,
 } from './specialVisitors.js';
+import {
+  processSeasonal, seasonalEffects, seasonalSalesFactor,
+} from './seasonal.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -116,6 +119,8 @@ export function createLedger(now = Date.now()) {
     totalMobilityInvestment: 0, // pontos/linhas/vias comprados (Etapa 23)
     totalCompetitionCosts: 0, // campanhas competitivas regionais (Etapa 24)
     totalRelationshipCosts: 0, // programa de relacionamento/eventos VIP (Etapa 25)
+    totalSeasonalCosts: 0, // organização/atividades/operação sazonal (Etapa 26)
+    totalSeasonalRewards: 0, // recompensas de datas comemorativas (Etapa 26)
     lastAccrualAt: now, // marco do último crédito (tempo real)
     lastSeenAt: now, // último instante com o jogador presente (offline)
   };
@@ -167,6 +172,8 @@ export function ledgerTotals(ledger) {
     totalMobilityInvestment: ledger.totalMobilityInvestment ?? 0,
     totalCompetitionCosts: ledger.totalCompetitionCosts ?? 0,
     totalRelationshipCosts: ledger.totalRelationshipCosts ?? 0,
+    totalSeasonalCosts: ledger.totalSeasonalCosts ?? 0,
+    totalSeasonalRewards: ledger.totalSeasonalRewards ?? 0,
     // Lucro operacional acumulado (receita − despesas do dia a dia).
     // Construção é investimento e aparece separada; saldo ≈ inicial +
     // lucro operacional − construção (numa partida nova, exato).
@@ -271,6 +278,14 @@ export function customerFlowReport(state, config = ECONOMY_CONFIG, now = economy
     special.bonus > 0
       ? `fidelidade +${(special.loyaltyBonus * 100).toFixed(1)}% · programa +${(special.programBonus * 100).toFixed(1)}% · visibilidade +${(special.temporaryBonus * 100).toFixed(1)}% · teto +6%`
       : 'conheça clientes fiéis, VIPs e influenciadores no botão Clientes');
+  // Calendário sazonal (Etapa 26): comemoração organizada atrai movimento
+  // numa parcela própria com teto +12% — sem organizar, efeito zero. A
+  // campanha sazonal continua no marketing (teto combinado de sempre).
+  const seasonal = seasonalEffects(state, now);
+  applyFactor('sazonal', 'Data comemorativa organizada', seasonal.factor,
+    seasonal.active
+      ? `${seasonal.event.name} (${seasonal.tier.label})${seasonal.activityActive ? ' · atividade na praça' : ''} · teto +12%`
+      : 'organize a data atual no botão Eventos');
   const demandPerMin = flow;
   // Mobilidade urbana (Etapa 23): o mesmo fluxo repartido por meio de
   // transporte. Acesso (ônibus/táxi/bike/vias) atrai quem não tem carro;
@@ -300,6 +315,7 @@ export function customerFlowReport(state, config = ECONOMY_CONFIG, now = economy
     mobility,
     competition,
     specialVisitors: special,
+    seasonal: { active: seasonal.active, bonus: seasonal.bonus, eventId: seasonal.event?.id ?? null },
     parkingDemandInput: round2(parkingDemandInput),
     parkingFactor: parking.trafficFactor,
     marketingFactor: marketing.trafficFactor,
@@ -378,6 +394,7 @@ export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(
   const qualityTotal = instances.length ? quality.operatingPerMin : 0;
   // Programa de relacionamento (Etapa 25): operação central, uma vez só.
   const relationshipTotal = instances.length ? programEffects(state).costPerMin : 0;
+  const seasonalTotal = instances.length ? seasonalEffects(state, now).operationPerMin : 0;
   const administrationShare = 0;
 
   const stores = instances.map((inst, i) => {
@@ -475,7 +492,10 @@ export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(
       * prestige.salesFactor * clusterBonus.salesFactor * contract.salesFactor
       * Math.min(
         MARKETING_CAPS.combinedTemporarySalesCap,
-        eventSalesFactor(state, def, now) * marketing.salesFactorFor(def),
+        // Etapa 26: fator sazonal das categorias do evento entra no MESMO
+        // teto combinado temporário — marketing+evento+sazonal não estoura.
+        eventSalesFactor(state, def, now) * marketing.salesFactorFor(def)
+          * seasonalSalesFactor(state, def, now),
       )
       * administration.operationsSalesFactor
       // Etapa 25: afinidade premium/fiel dos especiais presentes (teto)
@@ -654,7 +674,7 @@ export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(
     departmentOperatingPerMin: administration.operatingPerMin,
     administrationPerMin: administrationTotal,
     expensesPerMin: sum('expensesPerMin') + administrationTotal + qualityTotal
-      + relationshipTotal + (instances.length ? mobility.costPerMin : 0),
+      + relationshipTotal + seasonalTotal + (instances.length ? mobility.costPerMin : 0),
     // Etapa 12: receita do estacionamento pago entra no bruto/líquido do
     // shopping como linha própria (complementar às lojas).
     parkingPerMin: parking.revenuePerMin,
@@ -662,14 +682,15 @@ export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(
     mobilityCostPerMin: instances.length ? mobility.costPerMin : 0,
     mobilityNetPerMin: instances.length ? mobility.netPerMin : 0,
     relationshipCostPerMin: relationshipTotal,
+    seasonalCostPerMin: seasonalTotal,
     cogsPerMin: sum('cogsPerMin'),
     storesNetPerMin: sum('netPerMin'),
     netPerMin: sum('netPerMin') + parking.revenuePerMin
       + (instances.length ? mobility.netPerMin : 0) - administrationTotal - qualityTotal
-      - relationshipTotal,
+      - relationshipTotal - seasonalTotal,
     cashNetPerMin: sum('cashNetPerMin') + parking.revenuePerMin
       + (instances.length ? mobility.netPerMin : 0) - administrationTotal - qualityTotal
-      - relationshipTotal,
+      - relationshipTotal - seasonalTotal,
   };
   totals.grossPerMin += parking.revenuePerMin + totals.mobilityRevenuePerMin;
   // Etapa 14: ingressos das atrações são parte das vendas — a participação
@@ -834,7 +855,8 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     elapsedMs: 0, sales: 0, rent: 0, parking: 0, gross: 0, expenses: 0, net: 0,
     customersServed: 0, netPerMin: 0, perStore: [], supplyCost: 0,
     deliveries: 0, autoOrders: 0, lostRevenue: 0, unitsSold: 0,
-    mobilityRevenue: 0, mobilityCost: 0, relationshipCost: 0,
+    mobilityRevenue: 0, mobilityCost: 0, relationshipCost: 0, seasonalCost: 0,
+    thematicUnits: 0,
   };
   if (!ledger || !Number.isFinite(now)) return zero;
   if (!Number.isFinite(ledger.lastAccrualAt)) {
@@ -862,7 +884,8 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     qualityOperations: 0, attractionRevenue: 0, attractionVisitors: 0,
     customersServed: 0, supplyCost: 0, deliveries: 0, autoOrders: 0,
     lostRevenue: 0, unitsSold: 0, administration: 0,
-    mobilityRevenue: 0, mobilityCost: 0, relationshipCost: 0,
+    mobilityRevenue: 0, mobilityCost: 0, relationshipCost: 0, seasonalCost: 0,
+    thematicUnits: 0, thematicUnitsBeforeStep: 0,
   };
   const perStoreMap = new Map();
   let report = null;
@@ -886,6 +909,7 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
         );
         storeSales = consumed.revenue;
         agg.unitsSold += consumed.units;
+        agg.thematicUnits += consumed.thematicUnits ?? 0;
         agg.lostRevenue += consumed.lostRevenue;
       } else {
         storeSales = storeEcon.salesPerMin * stepMinutes;
@@ -925,6 +949,16 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
       storeSales: stepSalesByStore,
     });
     agg.relationshipCost += (t.relationshipCostPerMin ?? 0) * stepMinutes * expenseScale;
+    agg.seasonalCost += (t.seasonalCostPerMin ?? 0) * stepMinutes * expenseScale;
+    // Etapa 26: o calendário interno anda com o tempo de jogo processado
+    // e a edição acumula visitantes/receita/unidades temáticas reais.
+    processSeasonal(state, stepMinutes, stepEndMs, {
+      customersServed: t.customersPerMin * stepMinutes,
+      revenue: stepSales,
+      thematicUnits: agg.thematicUnits - (agg.thematicUnitsBeforeStep ?? 0),
+      satisfaction: t.satisfaction,
+    });
+    agg.thematicUnitsBeforeStep = agg.thematicUnits;
     agg.expenses += stepExpenses;
     agg.salaries += t.salariesPerMin * stepMinutes * expenseScale;
     agg.maintenance += t.maintenancePerMin * stepMinutes * expenseScale;
@@ -967,6 +1001,8 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     (ledger.totalMobilityCosts ?? 0) + agg.mobilityCost);
   ledger.totalRelationshipCosts = round2(
     (ledger.totalRelationshipCosts ?? 0) + agg.relationshipCost);
+  ledger.totalSeasonalCosts = round2(
+    (ledger.totalSeasonalCosts ?? 0) + agg.seasonalCost);
   ledger.totalAttractionRevenue = round2(
     (ledger.totalAttractionRevenue ?? 0) + agg.attractionRevenue,
   );
@@ -995,7 +1031,7 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     attraction: agg.attractionRevenue,
     salaries: agg.salaries,
     maintenance: agg.maintenance,
-    operational: agg.operational + agg.relationshipCost,
+    operational: agg.operational + agg.relationshipCost + agg.seasonalCost,
     mobilityRevenue: agg.mobilityRevenue,
     mobilityCost: agg.mobilityCost,
   }, state.stats.money);

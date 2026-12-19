@@ -389,6 +389,21 @@ export function unlockCandidates(state) {
     notice: 'Clientes especiais: rostos conhecidos, fidelidade e avaliações reais no botão Clientes.',
   });
 
+  // Calendário sazonal (Etapa 26): descoberta com a primeira loja — a
+  // data atual já pode ser organizada (Black Friday/Natal no início).
+  candidates.push({
+    id: 'sistema:eventos',
+    kind: 'sistema',
+    title: 'Calendário de eventos',
+    description: 'Datas comemorativas do ano com decoração, atividades e produtos temáticos.',
+    route: 'eventos',
+    unlocked: stores >= 1,
+    available: stores >= 1,
+    progress: clamp(stores / 1, 0, 1),
+    progressLabel: `lojas ${stores}/1`,
+    notice: 'Calendário sazonal: organize a data comemorativa atual no botão Eventos — decoração temática, atividades e produtos especiais.',
+  });
+
   for (const def of STORE_CATALOG) {
     if (!attractionMetaOf(def.id)) continue;
     const unlocked = attractionUnlocked(state, def);
@@ -528,6 +543,11 @@ const MISSION_ROUTES = {
   positiveReviews: 'clientes',
   specialEvents: 'clientes',
   opportunitiesClaimed: 'clientes',
+  seasonalEvents: 'eventos',
+  seasonalActivities: 'eventos',
+  thematicUnits: 'eventos',
+  seasonalCosmetics: 'eventos',
+  anniversaries: 'eventos',
 };
 
 function formatMissionProgress(mission) {

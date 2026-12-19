@@ -26,6 +26,7 @@ import { financePanelHtml } from './financePanel.js';
 import { inventoryPanelHtml } from './inventoryPanel.js';
 import { competitionPanelHtml } from './competitionPanel.js';
 import { specialVisitorsPanelHtml } from './specialVisitorsPanel.js';
+import { seasonalPanelHtml } from './seasonalPanel.js';
 
 const ACTIONS = [
   { id: 'construir', label: 'Construir' },
@@ -38,6 +39,7 @@ const ACTIONS = [
   { id: 'mobilidade', label: 'Transporte' },
   { id: 'mercado', label: 'Mercado' },
   { id: 'clientes', label: 'Clientes' },
+  { id: 'eventos', label: 'Eventos' },
 ];
 
 const STATUS_LABEL = {
@@ -298,7 +300,7 @@ export function createHud(root, callbacks) {
     if (id !== 'administracao') panel.classList.remove('panel-administration');
     if (id !== 'estoque') panel.classList.remove('panel-inventory');
     if (id !== 'mobilidade') panel.classList.remove('panel-mobility');
-    if (id !== 'mercado' && id !== 'clientes') panel.classList.remove('panel-competition');
+    if (id !== 'mercado' && id !== 'clientes' && id !== 'eventos') panel.classList.remove('panel-competition');
     panelBody.innerHTML = html;
     panel.hidden = false;
     panel.classList.remove('panel-in');
@@ -3247,6 +3249,98 @@ export function createHud(root, callbacks) {
     renderSpecialPanel({ preserveScroll: true });
   }
 
+  // ── Central de Eventos (Etapa 26) ──────────────────────────────────────
+  // Mesmo padrão estrutural: re-renderiza só quando aba/seleção/organização/
+  // objetivo/cosmético muda — o tick não desanexa botões no meio do clique.
+  let seasonalTab = 'calendario';
+  let seasonalSelectedId = null;
+  let seasonalSignature = '';
+
+  function seasonalPanelSignature(report) {
+    const org = report.organized;
+    return [
+      seasonalTab, seasonalSelectedId ?? '',
+      report.date.label,
+      org ? `${org.def.id}:${org.tier.id}:${org.inWindow ? 1 : 0}:${org.edition?.objectiveMet ? 1 : 0}:${org.edition?.rewardClaimed ? 1 : 0}:${org.activity ? 1 : 0}` : '',
+      report.current.map((c) => `${c.def.id}:${c.canOrganize ? 1 : 0}`).join(','),
+      report.upcoming.slice(0, 4).map((c) => `${c.def.id}:${c.canOrganize ? 1 : 0}`).join(','),
+      report.cosmetics.map((c) => `${c.unlocked ? 1 : 0}${c.equipped ? 1 : 0}`).join(''),
+      report.pending.map((p) => p.key).join(','),
+      report.history.length,
+      // Sem saldo na assinatura: dinheiro mexendo a cada tick destacaria
+      // os botões no meio do toque (custo/afford atualiza ao agir/trocar aba).
+    ].join('|');
+  }
+
+  function renderSeasonalPanel({ preserveScroll = false } = {}) {
+    const report = callbacks.getSeasonalReport?.();
+    if (!report) return;
+    if (!seasonalSelectedId) {
+      seasonalSelectedId = report.organized?.def.id
+        ?? report.current[0]?.def.id ?? report.upcoming[0]?.def.id ?? null;
+    }
+    seasonalSignature = seasonalPanelSignature(report);
+    const scroll = preserveScroll ? panel.scrollTop : 0;
+    openPanelId = null;
+    panel.classList.add('panel-competition');
+    showPanel('eventos', seasonalPanelHtml(report, seasonalTab, seasonalSelectedId));
+    panelBody.querySelectorAll('[data-seasonal-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        seasonalTab = btn.dataset.seasonalTab;
+        renderSeasonalPanel();
+      });
+    });
+    panelBody.querySelectorAll('[data-seasonal-select]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        seasonalSelectedId = btn.dataset.seasonalSelect;
+        seasonalTab = 'evento';
+        renderSeasonalPanel();
+      });
+    });
+    panelBody.querySelectorAll('[data-seasonal-organize]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [eventId, tierId] = btn.dataset.seasonalOrganize.split(':');
+        callbacks.onSeasonalAction?.('organize', { eventId, tierId });
+      });
+    });
+    panelBody.querySelector('[data-seasonal-activity]')?.addEventListener('click', () => {
+      callbacks.onSeasonalAction?.('activity', {});
+    });
+    panelBody.querySelector('[data-seasonal-campaign]')?.addEventListener('click', () => {
+      callbacks.onSeasonalAction?.('campaign', {});
+    });
+    panelBody.querySelectorAll('[data-seasonal-claim]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        callbacks.onSeasonalAction?.('claim', { key: btn.dataset.seasonalClaim });
+      });
+    });
+    panelBody.querySelectorAll('[data-seasonal-cosmetic]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        callbacks.onSeasonalAction?.('cosmetic', { cosmeticId: btn.dataset.seasonalCosmetic });
+      });
+    });
+    panel.scrollTop = scroll;
+  }
+
+  function openSeasonalPanel(tab = null) {
+    closeBuildMenu({ notify: false });
+    closeDecorMenu({ notify: false });
+    if (tab) seasonalTab = tab;
+    if (openPanelId === 'eventos' && !tab) {
+      closePanel();
+      return;
+    }
+    renderSeasonalPanel();
+  }
+
+  function updateSeasonalPanel(force = false) {
+    if (openPanelId !== 'eventos' || (panelButtonHover && !force)) return;
+    const report = callbacks.getSeasonalReport?.();
+    if (!report) return;
+    if (!force && seasonalPanelSignature(report) === seasonalSignature) return;
+    renderSeasonalPanel({ preserveScroll: true });
+  }
+
   // ── Painel de missões e conquistas (Prompt 08) ───────────────────────────
   // Abas Principais/Diárias/Conquistas com progresso real, recompensas e
   // resgate. A HUD só renderiza o relatório pronto (missions.js decide) e
@@ -4661,6 +4755,7 @@ export function createHud(root, callbacks) {
       else if (id === 'mobilidade') openMobilityPanel();
       else if (id === 'mercado') openCompetitionPanel();
       else if (id === 'clientes') openSpecialPanel();
+      else if (id === 'eventos') openSeasonalPanel();
       else openInfoPanel(id);
     });
   });
@@ -4858,6 +4953,9 @@ export function createHud(root, callbacks) {
     openSpecialPanel,
     updateSpecialPanel,
     isSpecialOpen: () => openPanelId === 'clientes',
+    openSeasonalPanel,
+    updateSeasonalPanel,
+    isSeasonalOpen: () => openPanelId === 'eventos',
     openArchitecturePanel,
     updateArchitecturePanel,
     updateFloorSelector,

@@ -149,6 +149,15 @@ export const CAMPAIGNS = Object.freeze([
     trafficBonus: 0.14, popularityBonus: 6, cooldownMinutes: 60,
     requirements: { mallLevel: 4, stores: 6 },
   },
+  // Etapa 26: campanha da data comemorativa organizada, no mesmo centro
+  // de marketing (mesmos limites, decaimento, atribuição e tetos).
+  Object.freeze({
+    id: 'campanha-sazonal', name: 'Campanha sazonal da data', front: 'digital', icon: 'star',
+    description: 'Divulga a comemoração atual do calendário: decoração, atividades e produtos temáticos.',
+    color: '#b91c1c', cost: 2400, durationMinutes: 30, reach: 26000,
+    trafficBonus: 0.09, popularityBonus: 4, cooldownMinutes: 45, basic: true,
+    requirements: { stores: 2 },
+  }),
 ]);
 
 export const campaignById = (id) => CAMPAIGNS.find((c) => c.id === id) ?? null;

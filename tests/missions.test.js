@@ -21,9 +21,9 @@ const approx = (actual, expected, tolerance = 0.01) => {
   assert.ok(Math.abs(actual - expected) <= tolerance, `esperado ~${expected}, veio ${actual}`);
 };
 
-test('configuração: 22 principais, 117 conquistas nas categorias, diárias variadas', () => {
+test('configuração: 22 principais, 123 conquistas nas categorias, diárias variadas', () => {
   assert.equal(MAIN_MISSIONS.length, 22);
-  assert.equal(ACHIEVEMENTS.length, 117); // +6 estoque (20) +6 carreira (21) +6 mobilidade (23) +6 concorrência (24) +6 relacionamento (25)
+  assert.equal(ACHIEVEMENTS.length, 123); // +6 estoque (20) +6 carreira (21) +6 mobilidade (23) +6 concorrência (24) +6 relacionamento (25) +6 sazonal (26)
   for (const category of ACHIEVEMENT_CATEGORIES) {
     assert.ok(
       ACHIEVEMENTS.some((a) => a.category === category.id),
@@ -310,7 +310,7 @@ test('migração v6 → v14: veterano mantém progresso e encontra recompensas p
     createdAt: DAY1.getTime() - 86400000,
     updatedAt: DAY1.getTime(),
   }, DAY1.getTime());
-  assert.equal(veteran.version, 24);
+  assert.equal(veteran.version, 25);
   assert.equal(veteran.missions.stats.storesBuilt, 2);
   assert.equal(veteran.missions.stats.expansions, 1);
   assert.ok(veteran.missions.stats.storeUpgrades >= 3);

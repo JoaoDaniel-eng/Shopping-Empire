@@ -32,6 +32,31 @@ import {
 } from '../data/productsConfig.js';
 import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 import { skillEffects } from './career.js';
+import { SEASONAL_EVENTS, seasonalProductFor } from '../data/seasonalConfig.js';
+import { activeSeasonalProduct } from './seasonal.js';
+
+/**
+ * Produtos da loja agora: catálogo normal + produto temático da data
+ * comemorativa organizada (Etapa 26), quando a categoria participa.
+ * O temático é estoque real: entra na cesta, no pedido ao fornecedor,
+ * na reposição automática, no preço ajustável e no relatório.
+ */
+export function storeProducts(state, def) {
+  const products = productsForType(def);
+  if (!products.length) return products;
+  const seasonal = activeSeasonalProduct(state, def);
+  return seasonal ? [...products, seasonal] : products;
+}
+
+/** Todos os produtos que uma loja pode ter tido (saneamento/espaço). */
+function knownProducts(def) {
+  const products = [...productsForType(def)];
+  for (const eventDef of SEASONAL_EVENTS) {
+    const product = seasonalProductFor(eventDef, def);
+    if (product) products.push(product);
+  }
+  return products;
+}
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -76,7 +101,8 @@ export function storeStockCapacity(def, instance, entry = null) {
 export function productTargetQty(def, instance, entry, product, ratio) {
   const capacity = storeStockCapacity(def, instance, entry);
   const products = productsForType(def).filter((p) => productUnlocked(instance, p));
-  const totalShare = products.reduce((sum, p) => sum + p.share, 0) || 1;
+  const totalShare = (products.reduce((sum, p) => sum + p.share, 0)
+    + (product.seasonal ? product.share : 0)) || 1;
   return Math.max(1, Math.floor((capacity * ratio * (product.share / totalShare)) / product.space));
 }
 
@@ -123,7 +149,7 @@ export function ensureStoreInventory(state, instance, now = Date.now()) {
   // Produto novo desbloqueado (nível subiu): entra com estoque zero e a
   // reposição automática/manual abastece — sem inventar mercadoria grátis
   // além do estoque inicial da abertura.
-  for (const product of productsForType(def)) {
+  for (const product of storeProducts(state, def)) {
     if (!entry.products[product.id]) {
       entry.products[product.id] = {
         qty: 0, price: product.defaultPrice, soldUnits: 0, soldRevenue: 0,
@@ -149,7 +175,7 @@ export function storeStockSpace(state, instance, { includePending = true } = {})
   const def = storeDefById(instance.typeId);
   const entry = storeInventoryEntry(state, instance.id);
   if (!def || !entry) return { used: 0, pending: 0, capacity: 0, free: 0 };
-  const byId = new Map(productsForType(def).map((p) => [p.id, p]));
+  const byId = new Map(knownProducts(def).map((p) => [p.id, p]));
   let used = 0;
   for (const [pid, row] of Object.entries(entry.products)) {
     used += Math.max(0, finite(row.qty)) * (byId.get(pid)?.space ?? 1);
@@ -278,7 +304,7 @@ export function placeOrder(state, { storeId, supplierId, items }, now = Date.now
     };
   }
   const entry = ensureStoreInventory(state, instance, now);
-  const products = new Map(productsForType(def).map((p) => [p.id, p]));
+  const products = new Map(storeProducts(state, def).map((p) => [p.id, p]));
   const space = storeStockSpace(state, instance);
   let freeSpace = space.free;
   let unitsLeft = supplier.capacityPerOrder;
@@ -393,7 +419,7 @@ export function processDeliveries(state, now = Date.now()) {
 export function inventoryBasket(state, instance, def, customersPerMin, multiplier, now = Date.now()) {
   const entry = storeInventoryEntry(state, instance.id);
   const supply = CATEGORY_SUPPLY[def.category];
-  const products = productsForType(def);
+  const products = storeProducts(state, def);
   const unlocked = products.filter((p) => productUnlocked(instance, p));
   const shareTotal = unlocked.reduce((sum, p) => sum + p.share, 0) || 1;
   const promo = entry?.promo && entry.promo.endsAt > now ? entry.promo : null;
@@ -426,6 +452,7 @@ export function inventoryBasket(state, instance, def, customersPerMin, multiplie
     return {
       productId: product.id, name: product.name, category: product.category,
       display: product.display, service: product.service, premium: product.premium,
+      seasonal: Boolean(product.seasonal),
       qty: row ? qty : null, price, effectivePrice,
       defaultPrice: product.defaultPrice, unitCost: product.baseUnitCost,
       marginPerUnit: round2(effectivePrice - product.baseUnitCost),
@@ -454,10 +481,11 @@ export function consumeInventory(state, instance, basketRows, minutes, now = Dat
   const def = storeDefById(instance.typeId);
   const entry = ensureStoreInventory(state, instance, now);
   if (!entry || !(minutes > 0)) {
-    return { revenue: 0, units: 0, lostRevenue: 0, lostUnits: 0, cogs: 0 };
+    return { revenue: 0, units: 0, lostRevenue: 0, lostUnits: 0, cogs: 0, thematicUnits: 0 };
   }
   const inv = ensureInventoryState(state);
   let revenue = 0; let units = 0; let lostRevenue = 0; let lostUnits = 0; let cogs = 0;
+  let thematicUnits = 0;
   for (const row of basketRows) {
     const stock = entry.products[row.productId];
     if (!stock) continue;
@@ -478,6 +506,7 @@ export function consumeInventory(state, instance, basketRows, minutes, now = Dat
     );
     revenue += sold * row.effectivePrice;
     units += sold;
+    if (row.seasonal) thematicUnits += sold;
     lostUnits += lost;
     lostRevenue += lost * row.effectivePrice;
     cogs += sold * row.unitCost;
@@ -492,7 +521,7 @@ export function consumeInventory(state, instance, basketRows, minutes, now = Dat
   return {
     revenue: round2(revenue), units: round2(units),
     lostRevenue: round2(lostRevenue), lostUnits: round2(lostUnits),
-    cogs: round2(cogs),
+    cogs: round2(cogs), thematicUnits: round2(thematicUnits),
   };
 }
 
@@ -519,7 +548,7 @@ export function syncAutoRestock(state, now = Date.now()) {
     const items = {};
     let needs = false;
     let stockout = false;
-    for (const product of productsForType(def)) {
+    for (const product of storeProducts(state, def)) {
       if (!productUnlocked(instance, product)) continue;
       const row = entry.products[product.id];
       const current = Math.max(0, finite(row?.qty)) + pendingQtyFor(state, instance.id, product.id);
@@ -539,7 +568,7 @@ export function syncAutoRestock(state, now = Date.now()) {
       : bestSupplierFor(state, def.category, { urgent: stockout });
     if (!supplier) { entry.auto.blockedReason = 'sem-fornecedor'; continue; }
     // Encolhe o pedido para caber no saldo gastável (nunca fiado).
-    const products = new Map(productsForType(def).map((p) => [p.id, p]));
+    const products = new Map(storeProducts(state, def).map((p) => [p.id, p]));
     const fullCost = Object.entries(items).reduce(
       (sum, [pid, qty]) => sum + qty * supplierUnitCost(products.get(pid), supplier, instance), 0,
     );
@@ -564,7 +593,7 @@ export function syncAutoRestock(state, now = Date.now()) {
 export function setProductPrice(state, storeId, productId, price, now = Date.now()) {
   const instance = (state.stores ?? []).find((s) => s.id === storeId);
   const def = instance ? storeDefById(instance.typeId) : null;
-  const product = def ? productsForType(def).find((p) => p.id === productId) : null;
+  const product = def ? storeProducts(state, def).find((p) => p.id === productId) : null;
   if (!instance || !product) return { ok: false, reason: 'produto-invalido', message: 'Produto não encontrado.' };
   const entry = ensureStoreInventory(state, instance, now);
   const clamped = round2(clamp(finite(price, product.defaultPrice),
@@ -689,7 +718,7 @@ export function inventoryReport(state, report = null, now = Date.now()) {
     const space = storeStockSpace(state, instance);
     const econ = econByStore.get(instance.id);
     const basketRows = new Map((econ?.inventory?.rows ?? []).map((r) => [r.productId, r]));
-    const products = productsForType(def).map((product) => {
+    const products = storeProducts(state, def).map((product) => {
       const row = entry.products[product.id];
       const status = productStatus(def, instance, entry, product);
       const basket = basketRows.get(product.id);
@@ -699,6 +728,7 @@ export function inventoryReport(state, report = null, now = Date.now()) {
       const item = {
         productId: product.id, name: product.name, category: product.category,
         display: product.display, service: product.service, premium: product.premium,
+        seasonal: Boolean(product.seasonal),
         unlockStoreLevel: product.unlockStoreLevel, status,
         qty: Math.max(0, finite(row.qty)),
         pendingQty: pendingQtyFor(state, instance.id, product.id),
@@ -786,7 +816,7 @@ export function inventoryAlerts(state, now = Date.now()) {
     if (!isInventoryStore(def)) continue;
     const entry = storeInventoryEntry(state, instance.id);
     if (!entry) continue;
-    const out = productsForType(def).filter(
+    const out = storeProducts(state, def).filter(
       (p) => productStatus(def, instance, entry, p) === 'esgotado',
     );
     const pending = (state.inventory?.orders ?? []).some(
@@ -923,9 +953,15 @@ export function sanitizeInventoryState(state, raw, now = Date.now()) {
           endsAt: Math.min(finite(rawEntry.promo.endsAt), now + 24 * 3600000),
         };
       }
-      for (const product of productsForType(def)) {
+      for (const product of knownProducts(def)) {
         const rawRow = rawEntry.products?.[product.id];
         if (!rawRow || typeof rawRow !== 'object') continue;
+        if (!entry.products[product.id]) {
+          entry.products[product.id] = {
+            qty: 0, price: product.defaultPrice, soldUnits: 0, soldRevenue: 0,
+            boughtUnits: 0, boughtCost: 0, avgConsumptionPerMin: 0, lastSoldAt: null,
+          };
+        }
         const row = entry.products[product.id];
         row.qty = clamp(round2(finite(rawRow.qty)), 0, 1e7);
         row.price = round2(clamp(finite(rawRow.price, product.defaultPrice),
@@ -968,7 +1004,7 @@ export function sanitizeInventoryState(state, raw, now = Date.now()) {
       if (!instance || !supplier || typeof rawOrder.id !== 'string' || seen.has(rawOrder.id)) continue;
       seen.add(rawOrder.id);
       const def = storeDefById(instance.typeId);
-      const validIds = new Set(productsForType(def).map((p) => p.id));
+      const validIds = new Set(knownProducts(def).map((p) => p.id));
       const items = {};
       let units = 0;
       for (const [pid, qty] of Object.entries(rawOrder.items ?? {})) {

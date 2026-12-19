@@ -88,6 +88,11 @@ import {
   startSpecialEvent, toggleRelationshipBenefit,
 } from './systems/specialVisitors.js';
 import { VISITOR_KINDS } from './data/specialVisitorsConfig.js';
+import {
+  claimSeasonalReward, organizeSeasonalEvent, seasonalReport as buildSeasonalReport,
+  seasonalSceneState, startSeasonalActivity, startSeasonalCampaign,
+  toggleSeasonalCosmetic,
+} from './systems/seasonal.js';
 import { busStopById } from './data/mobilityConfig.js';
 import {
   attractionMetaOf, entertainmentDiversity, eventCatalogReport,
@@ -142,6 +147,7 @@ import {
 import { SKILL_TRACKS, TRAININGS, skillDefOf } from './data/careerConfig.js';
 import { createWorld } from './scene/world.js';
 import { createVisitors } from './scene/visitors.js';
+import { createSeasonalLayer } from './scene/seasonalLayer.js';
 import { createStaffFigures } from './scene/staffFigures.js';
 import { IsometricCamera } from './camera/isometricCamera.js';
 import { createHud } from './ui/hud.js';
@@ -253,6 +259,8 @@ scene.add(marketingLayer.group);
 const operationsLayer = createOperationsLayer();
 scene.add(operationsLayer.group);
 const visitors = createVisitors();
+const seasonalLayer = createSeasonalLayer();
+scene.add(seasonalLayer.group);
 visitors.setUnlockedSectors(state.expansionsUnlocked);
 visitors.setPopularity(popularityFor(state).score);
 scene.add(visitors.group);
@@ -936,6 +944,10 @@ function financeRoute(route) {
     hud.openSpecialPanel();
     return;
   }
+  if (route === 'eventos') {
+    hud.openSeasonalPanel();
+    return;
+  }
   guidanceRoute(route);
 }
 
@@ -1574,6 +1586,67 @@ function specialAction(action, id) {
   hud.showToast(result.message, { ms: 5600 });
   syncMissions({ announce: true });
   syncGuidance();
+  return result;
+}
+
+// ── Calendário sazonal e grandes eventos (Etapa 26) ──────────────────────
+function seasonalPanelReport() {
+  return {
+    money: state.stats.money,
+    spendable: spendableMoney(state),
+    ...buildSeasonalReport(state),
+  };
+}
+
+/** Decoração temática 3D + acessórios dos visitantes (só reconstrói ao mudar). */
+function syncSeasonalScene() {
+  const sceneState = seasonalSceneState(state);
+  seasonalLayer.sync(sceneState, effectiveQuality);
+  visitors.setSeasonalTheme(sceneState.theme);
+}
+
+/** Organizar data, atividade, campanha sazonal, recompensa ou cosmético. */
+function seasonalAction(action, payload = {}) {
+  accrueEconomy(state);
+  let result;
+  let message;
+  if (action === 'organize') {
+    const flow = computeEconomy(state).customerFlow.totalPerMin;
+    result = organizeSeasonalEvent(state, payload.eventId, payload.tierId, Date.now(), { flowPerMin: flow });
+    message = result.ok
+      ? `${result.def.name} organizado (${result.tier.label}): decoração na praça, kit temático nas lojas e objetivo de ${result.objectiveTarget.toLocaleString('pt-BR')} visitantes.`
+      : result.reason;
+  } else if (action === 'activity') {
+    result = startSeasonalActivity(state);
+    message = result.ok
+      ? `${result.activity.name} começou na praça (capacidade ${result.capacity.toLocaleString('pt-BR')} visitantes).`
+      : result.reason;
+  } else if (action === 'campaign') {
+    result = startSeasonalCampaign(state, Date.now(), computeEconomy(state));
+    message = result.ok
+      ? `Campanha sazonal de ${result.eventName} no ar pelo centro de marketing.`
+      : (result.message ?? result.reason);
+  } else if (action === 'claim') {
+    result = claimSeasonalReward(state, payload.key);
+    message = result.ok
+      ? `Recompensa resgatada: ${formatMoney(result.reward.money)} + ${result.reward.xp} XP${result.cosmeticUnlocked ? ` + cosmético permanente “${result.cosmeticUnlocked.label}”` : ''}.`
+      : result.reason;
+  } else {
+    result = toggleSeasonalCosmetic(state, payload.cosmeticId);
+    message = result.ok
+      ? (result.equipped ? 'Cosmético equipado na praça — fica o ano todo.' : 'Cosmético retirado da praça.')
+      : result.reason;
+  }
+  hud.showToast(message, { error: !result.ok, ms: 5600 });
+  if (result.ok) {
+    refreshEconomyHud();
+    syncSeasonalScene();
+    saveNow();
+    syncMissions({ announce: true });
+    syncGuidance();
+  }
+  hud.updateSeasonalPanel(true);
+  hud.updateFinancePanel();
   return result;
 }
 
@@ -3261,6 +3334,8 @@ function guidanceRoute(route, departmentId = null, storeId = null) {
     hud.openCompetitionPanel();
   } else if (route === 'clientes') {
     hud.openSpecialPanel();
+  } else if (route === 'eventos') {
+    hud.openSeasonalPanel();
   } else if (route === 'entretenimento') {
     hud.openEntertainmentPanel();
   } else if (route === 'estoque') {
@@ -3482,6 +3557,8 @@ const hud = createHud(document.getElementById('hud'), {
   onCompetitionRoute: (route) => guidanceRoute(route),
   getSpecialReport: specialPanelReport,
   onSpecialAction: specialAction,
+  getSeasonalReport: seasonalPanelReport,
+  onSeasonalAction: seasonalAction,
   onSpecialRoute: (route) => guidanceRoute(route),
   getStaffReport: staffReport,
   getAdministrationReport: administrationReportForHud,
@@ -3771,6 +3848,8 @@ function economyTick() {
   if (hud.isCompetitionOpen() && economySaveCounter % 4 === 0) hud.updateCompetitionPanel();
   if (economySaveCounter % 4 === 0) syncSpecialVisitorsScene();
   if (hud.isSpecialOpen() && economySaveCounter % 4 === 0) hud.updateSpecialPanel();
+  if (economySaveCounter % 4 === 0) syncSeasonalScene();
+  if (hud.isSeasonalOpen() && economySaveCounter % 4 === 0) hud.updateSeasonalPanel();
   if (economySaveCounter % 4 === 0) {
     syncFloorVisitors();
     hud.updateFloorSelector(architectureReport());
@@ -3858,6 +3937,7 @@ function animate() {
   visitors.update(elapsed);
   staffFigures.update(elapsed);
   marketingLayer.update(dt);
+  seasonalLayer.update(elapsed);
   operationsLayer.update(dt);
   hud.update(dt); // contador de saldo suave
   hud.updateRewards((x, y, z) => screenPosition(x, y, z));
@@ -3895,7 +3975,7 @@ function screenPosition(x, y, z) {
 }
 
 window.__SHOPPING_EMPIRE__ = {
-  version: '0.25.0-etapa25',
+  version: '0.26.0-etapa26',
   guidanceReport: () => syncGuidance(),
   restartTutorial: () => { restartTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
   skipTutorial: () => { skipTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
@@ -4101,6 +4181,14 @@ window.__SHOPPING_EMPIRE__ = {
   specialReport: specialPanelReport,
   specialAction,
   specialSceneState: () => visitors.specialVisitorState(),
+  openSeasonal: (tab) => hud.openSeasonalPanel(tab),
+  seasonalReport: seasonalPanelReport,
+  seasonalAction,
+  seasonalSceneState: () => ({
+    ...seasonalSceneState(state),
+    layer: seasonalLayer.stats(),
+    visitorTheme: visitors.seasonalTheme,
+  }),
   setParkingPrice: setParkingPriceAction,
   focusParkingArea,
   spawnParkingVehicle: () => world.parkingVehicles.spawnOne(),

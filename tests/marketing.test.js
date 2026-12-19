@@ -85,10 +85,11 @@ function baselineOf(state) {
   };
 }
 
-test('catálogo: 12 campanhas em 3 frentes, promoções, eventos, segmentos e espaços', () => {
-  assert.equal(CAMPAIGNS.length, 12);
-  for (const front of ['local', 'digital', 'grande-alcance']) {
-    assert.equal(CAMPAIGNS.filter((c) => c.front === front).length, 4, front);
+test('catálogo: 13 campanhas em 3 frentes, promoções, eventos, segmentos e espaços', () => {
+  assert.equal(CAMPAIGNS.length, 13); // + campanha sazonal (Etapa 26)
+  const fronts = { local: 4, digital: 5, 'grande-alcance': 4 }; // digital +sazonal
+  for (const [front, count] of Object.entries(fronts)) {
+    assert.equal(CAMPAIGNS.filter((c) => c.front === front).length, count, front);
   }
   for (const campaign of CAMPAIGNS) {
     assert.ok(campaign.cost > 0 && campaign.durationMinutes > 0);
@@ -332,7 +333,7 @@ test('migração v14 sem custo retroativo e saneamento de ação adulterada/expi
   delete raw.marketing;
   const migrated = sanitizeState(raw, NOW);
   assert.equal(migrated.version, SAVE_VERSION);
-  assert.equal(SAVE_VERSION, 24);
+  assert.equal(SAVE_VERSION, 25);
   assert.deepEqual(migrated.marketing.activeCampaigns, []);
   assert.equal(migrated.economy.totalMarketingCosts ?? 0, 0);
 

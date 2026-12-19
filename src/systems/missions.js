@@ -337,6 +337,12 @@ export function metricValue(state, metric, report = null) {
     case 'specialEvents': return state.specialVisitors?.stats?.eventsStarted ?? 0;
     case 'opportunitiesClaimed':
       return state.specialVisitors?.stats?.opportunitiesClaimed ?? 0;
+    // Etapa 26: calendário sazonal derivado das estatísticas reais.
+    case 'seasonalEvents': return state.seasonal?.stats?.eventsOrganized ?? 0;
+    case 'seasonalActivities': return state.seasonal?.stats?.activities ?? 0;
+    case 'thematicUnits': return Math.floor(state.seasonal?.stats?.thematicUnits ?? 0);
+    case 'seasonalCosmetics': return (state.seasonal?.cosmetics ?? []).length;
+    case 'anniversaries': return state.seasonal?.stats?.anniversaries ?? 0;
     case 'loyalCustomers':
       return Object.values(state.specialVisitors?.people ?? {})
         .filter((entry) => (entry.loyaltyPoints ?? 0) >= 120).length;
@@ -612,6 +618,8 @@ export function dailyEligibility(state, report = null) {
     competitionReady: stores.length >= 3 && spendableMoney(state) >= 1800,
     // Etapa 25: diária de especiais só com movimento para recebê-los.
     specialVisitorsReady: stores.length >= 2,
+    // Etapa 26: diária sazonal só com comemoração organizada vigente.
+    seasonalReady: Boolean(state.seasonal?.organized) && stores.length >= 1,
     activeLoan: (state.finance?.loans?.length ?? 0) > 0,
     reputationRoom: reputationScoreOf(state) < 90
       && (state.reputation?.target ?? 0) > reputationScoreOf(state) + 2,

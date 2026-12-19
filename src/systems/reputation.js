@@ -51,6 +51,7 @@ import { operationsEffects } from './operations.js';
 import { marketingEffects } from './marketing.js';
 import { brandReputationPoints, commercialPopularityBonus } from './commercial.js';
 import { specialPopularityBonus } from './specialVisitors.js';
+import { seasonalPopularityBonus } from './seasonal.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round1 = (v) => Math.round(v * 10) / 10;
@@ -124,6 +125,8 @@ export function popularityFor(state, config = REPUTATION_CONFIG) {
     // Visitantes especiais (Etapa 25): avaliações recentes + fidelidade,
     // teto +4 (avaliação ruim tira no máximo 1 ponto — sem punição injusta).
     specialVisitors: specialPopularityBonus(state),
+    // Data comemorativa organizada (Etapa 26): teto +5, some ao encerrar.
+    seasonal: seasonalPopularityBonus(state),
     stores: p.storesMax * Math.sqrt(clamp(stores, 0, 15) / 15),
     categories: p.categoriesMax * (clamp(categories, 1, 6) - 1) / 5,
     expansions: p.expansionsMax * clamp(expansions, 0, 5) / 5,

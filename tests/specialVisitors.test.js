@@ -65,7 +65,7 @@ function accrueMinutes(state, minutes, from = T0) {
 }
 
 test('categorias, personalidades e pessoas nomeadas com identidade própria', () => {
-  assert.equal(SAVE_VERSION, 24);
+  assert.equal(SAVE_VERSION, 25);
   assert.deepEqual(Object.keys(VISITOR_KINDS).sort(), [
     'celebridade', 'empresario', 'frequente', 'influenciador', 'turista', 'vip',
   ]);
@@ -285,7 +285,7 @@ test('salvar e carregar preserva fidelidade, avaliações e programa', () => {
   toggleRelationshipBenefit(state, 'clube-fidelidade', T0);
   accrueMinutes(state, 180);
   const saved = JSON.parse(JSON.stringify(state));
-  assert.equal(saved.version, 24);
+  assert.equal(saved.version, 25);
   const loaded = sanitizeState(saved, T0 + 180 * 60000);
   assert.equal(loaded.specialVisitors.stats.visits, state.specialVisitors.stats.visits);
   assert.ok(loaded.specialVisitors.program.active.includes('clube-fidelidade'));

@@ -11,7 +11,7 @@ const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 const PORT = Number(process.env.PORT || 3000);
 const MAX_SAVE_BYTES = 1024 * 1024;
-const VERSION = '0.25.0';
+const VERSION = '0.26.0';
 
 let pool = null;
 if (process.env.DATABASE_URL) {

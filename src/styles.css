@@ -197,10 +197,10 @@ body { background: #a8dcf0; color: var(--ink); }
   .action-label { font-size: 11px; }
   .action-icon { width: 24px; height: 24px; }
   .action-icon svg { width: 22px; height: 22px; }
-  /* 9 ações (Etapa 24): duas fileiras legíveis no celular. */
+  /* 11 ações (Etapa 26): duas fileiras legíveis no celular. */
   .hud-bottom {
     left: 10px; right: 10px; transform: none;
-    display: grid; grid-template-columns: repeat(5, 1fr);
+    display: grid; grid-template-columns: repeat(6, 1fr);
   }
   .panel { right: 72px; left: 10px; width: auto;
     bottom: calc(max(12px, env(safe-area-inset-bottom)) + 138px); }
@@ -2143,4 +2143,26 @@ body { background: #a8dcf0; color: var(--ink); }
 
 .panel-competition .infra-track strong svg {
   width: 20px; height: 20px; vertical-align: -4px; color: var(--coral-dark);
+}
+
+/* Calendário sazonal e grandes eventos (Etapa 26) */
+.seasonal-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+.seasonal-actions .offline-buy, .seasonal-actions .soft-button { flex: 1 1 auto; }
+.seasonal-year { display: grid; gap: 4px; }
+.seasonal-year-row {
+  display: grid; grid-template-columns: 42px 1fr auto; align-items: center; gap: 8px;
+  width: 100%; text-align: left; padding: 7px 10px; border: 1.5px solid #f0dcba;
+  border-radius: 12px; background: rgba(255, 248, 236, 0.75); cursor: pointer;
+  font: inherit; color: inherit;
+}
+.seasonal-year-row:hover { background: #ffedd2; }
+.seasonal-year-row.is-selected { border-color: var(--coral); background: #ffe9c9; }
+.seasonal-year-month { font-weight: 900; font-size: 12px; text-transform: uppercase; color: #9a6a44; }
+.seasonal-year-name { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 7px; min-width: 0; }
+.seasonal-year-name i { width: 11px; height: 11px; border-radius: 4px; flex: none; }
+.seasonal-year-meta { font-size: 12px; color: #7a5c44; white-space: nowrap; }
+@media (max-width: 640px) {
+  .seasonal-year-row { grid-template-columns: 36px 1fr auto; padding: 6px 8px; }
+  .seasonal-year-name { font-size: 12.5px; }
+  .seasonal-year-meta { font-size: 11px; }
 }

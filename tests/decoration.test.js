@@ -317,7 +317,7 @@ test('conquistas de decoração e diária elegível, sem quebrar resgates', () =
 });
 
 test('save v14: decorações persistem; migração v9 sem perda nem ganho inventado', () => {
-  assert.equal(SAVE_VERSION, 24);
+  assert.equal(SAVE_VERSION, 25);
   const state = decoratedPlaza();
   const storage = new Map();
   const fakeStorage = {
@@ -326,7 +326,7 @@ test('save v14: decorações persistem; migração v9 sem perda nem ganho invent
   };
   saveState(fakeStorage, state);
   const loaded = loadState(fakeStorage);
-  assert.equal(loaded.version, 24);
+  assert.equal(loaded.version, 25);
   assert.equal(loaded.decorations.length, 7);
   assert.equal(decorationBeauty(loaded).score, decorationBeauty(state).score);
 
@@ -336,7 +336,7 @@ test('save v14: decorações persistem; migração v9 sem perda nem ganho invent
   delete raw.decorations;
   delete raw.nextDecorationSeq;
   const migrated = sanitizeState(raw);
-  assert.equal(migrated.version, 24);
+  assert.equal(migrated.version, 25);
   assert.deepEqual(migrated.decorations, []);
   assert.equal(migrated.stats.money, old.stats.money);
   assert.equal(migrated.stores.length, old.stores.length);

@@ -6,7 +6,7 @@ mecânicas de *Idle Bank Tycoon*, *Idle Supermarket Tycoon* e *Idle Theme
 Park Tycoon*, com apresentação caprichada no espírito de *Township* (sem
 copiar nenhum elemento protegido — tudo aqui é original).
 
-**Estado atual: Etapa 25 — clientes VIP, personalidades e visitantes especiais (sobre a Etapa 24).**
+**Estado atual: Etapa 26 — calendário sazonal, datas comemorativas e grandes eventos (sobre a Etapa 25).**
 Sobre a fundação (01), a construção (02), a economia (03), a equipe
 individual (05), as melhorias/progressão (06), a expansão do mapa (07) e
 as missões/conquistas (08), o shopping agora tem **reputação 0–100**
@@ -901,3 +901,54 @@ Offline progride visitas/fidelidade proporcionalmente com teto, sem gasto
 inventado. Save **v24** guarda pessoas, fidelidade, programa, avaliações,
 oportunidades, eventos e histórico; save antigo migra sem histórico
 inventado nem custo retroativo.
+
+## Etapa 26 — Calendário sazonal, datas comemorativas e grandes eventos
+
+O shopping agora vive um **calendário interno acelerado e confiável**
+(não depende da data real do aparelho): **1 dia de jogo = 5 minutos** de
+jogo ativo, mês de 30 dias (2h30) e **ano de 360 dias = 1.800 minutos
+(30h de jogo)**. Partida nova ou migrada nasce em **15 de novembro do
+ano 1** — Black Friday logo ali e o Natal em seguida — sem custo nem
+recompensa retroativa. São **25 datas** no ano (liquidação de verão,
+Carnaval, semana do consumidor, Páscoa, Dia das Mães, Festa Junina,
+férias escolares, Dia dos Pais, primavera, Dia das Crianças, Halloween,
+Black Friday, Natal, aniversário do shopping, Réveillon…), durando de
+3 a 21 dias de jogo, repetindo todo ano.
+
+**Organizar** a data atual (ou que começa em até 5 dias) num dos 5
+**níveis de qualidade** — básico, local, grande festival, regional,
+prestígio, com exigências de lojas/nível/reputação/equipe/atrações —
+instala a **decoração temática 3D real** na praça e no arco da entrada
+(árvore gigante e Papai Noel no Natal, abóboras no Halloween, ovos e
+coelho na Páscoa, bandeirinhas/barracas/fogueira na Junina, banners e
+confete no Carnaval e equivalentes nas demais), coloca **acessórios
+sazonais nos visitantes low-poly** (crianças das famílias incluídas) e
+atrai movimento numa parcela visível da conta aberta de clientes/min,
+com **teto de +12%** e popularidade até +5 — campanha sazonal é uma
+campanha do **centro de marketing existente** e o fator de vendas das
+categorias do evento entra no **mesmo teto combinado temporário** de
+sempre, sem sistema paralelo nem moeda nova.
+
+Cada edição tem **atividade temática** (feira, show, desfile, oficina,
+encontro, competição, família) com custo/capacidade/duração,
+**produto temático temporário** nas lojas das categorias do evento
+(chocolates de Páscoa, kit de Natal, fantasia de Halloween, kit Black
+Friday…) vendendo do **estoque real** com preço ajustável e reposição
+por fornecedor, **objetivo de visitantes** escalado pelo fluxo e pelo
+nível, e **recompensa** em dinheiro + XP + **cosmético permanente**
+(decoração, acessório, fachada, veículo temático, elemento
+arquitetônico ou troféu) que fica disponível e equipável na praça
+depois que a data termina. O **aniversário do shopping** (dezembro)
+celebra a evolução do empreendimento com bolo, troféu e recompensas.
+**Central de Eventos** (botão **Eventos**): Calendário (atuais,
+próximas e ano inteiro), Evento (descrição, duração, requisitos,
+custos, objetivo e progresso), Decoração (cosméticos desbloqueados) e
+Resultados (visitantes, receita, gastos, satisfação, histórico).
+Offline avança o calendário proporcionalmente dentro do teto de sempre
+— adiantar o relógio do aparelho não gera recompensa ilimitada — e
+edição concluída não reinicia. São **123 conquistas** (6 novas
+sazonais) + diária de atividade temática. Save **v25** guarda
+calendário, edições, progresso, recompensas pendentes, cosméticos e
+histórico; migração sem perda. Decoração sazonal com geometria fundida
+por material e partículas com teto, medida nas mesmas vistas com
+evento ativo no `verify-etapa26`.

@@ -22,6 +22,7 @@ import {
   poseIdle, poseQueue, poseRun,
   poseSit, poseTalk, poseWalk, poseWork, withFarLod,
 } from './lowpolyModels.js';
+import { box, cone, cylinder, sphere } from './materials.js';
 
 /** Rotas fechadas pelos caminhos do mapa (pontos em unidades de mundo). */
 const ROUTES = [
@@ -1127,6 +1128,81 @@ export function createVisitors(count = AMBIENT_VISITORS) {
     };
   }
 
+  // Acessórios sazonais (Etapa 26): parte dos visitantes (e as crianças
+  // das famílias) ganha chapéu/orelha/cachecol da data organizada, sobre o
+  // modelo low-poly existente — sem duplicar personagem nem agente novo.
+  let seasonalTheme = null;
+  function seasonalAccessory(theme, index) {
+    const g = new THREE.Group();
+    const palette = [0xe94f64, 0xf2b544, 0x2e9e6b, 0x3a9ad9];
+    const color = palette[index % palette.length];
+    if (theme === 'natal') {
+      g.add(cone(0.34, 0.62, 0xb91c1c, 10)).children;
+      g.children[0].position.y = 0.3;
+      const brim = cylinder(0.36, 0.36, 0.13, 0xffffff, 12); brim.position.y = 0.02; g.add(brim);
+      const pompom = sphere(0.12, 0xffffff); pompom.position.y = 0.66; g.add(pompom);
+    } else if (theme === 'halloween') {
+      const brim = cylinder(0.52, 0.52, 0.07, 0x2b2b3a, 14); g.add(brim);
+      const hat = cone(0.34, 0.85, 0x5b2a86, 10); hat.position.y = 0.45; hat.rotation.z = 0.14; g.add(hat);
+    } else if (theme === 'pascoa') {
+      for (const side of [-1, 1]) {
+        const ear = cylinder(0.08, 0.12, 0.62, 0xffffff, 8);
+        ear.position.set(side * 0.17, 0.34, 0); ear.rotation.z = side * 0.14; g.add(ear);
+        const inner = cylinder(0.04, 0.06, 0.44, 0xf2a7c3, 6);
+        inner.position.set(side * 0.17, 0.34, 0.08); inner.rotation.z = side * 0.14; g.add(inner);
+      }
+    } else if (theme === 'inverno') {
+      const beanie = sphere(0.36, 0xb91c1c); beanie.scale.y = 0.62; beanie.position.y = 0.08; g.add(beanie);
+      const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.11, 8, 14),
+        new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.85 }));
+      scarf.rotation.x = Math.PI / 2; scarf.position.y = -0.42; g.add(scarf);
+    } else if (theme === 'verao') {
+      const brim = cylinder(0.58, 0.58, 0.06, 0xf2d544, 14); g.add(brim);
+      const top = cylinder(0.3, 0.34, 0.24, 0xf2d544, 12); top.position.y = 0.14; g.add(top);
+    } else if (theme === 'gastronomico') {
+      const base = cylinder(0.34, 0.36, 0.3, 0xffffff, 12); base.position.y = 0.14; g.add(base);
+      const puff = sphere(0.42, 0xffffff); puff.position.y = 0.48; g.add(puff);
+    } else if (theme === 'tecnologia') {
+      const antenna = cylinder(0.03, 0.03, 0.5, 0x8fb8c9, 6); antenna.position.y = 0.28; g.add(antenna);
+      const tip = sphere(0.11, 0x2ee6c8); tip.position.y = 0.58; g.add(tip);
+    } else if (['maes', 'primavera', 'moda'].includes(theme)) {
+      for (let i = 0; i < 5; i++) {
+        const petal = sphere(0.13, i % 2 ? 0xe2608a : 0xf2a7c3);
+        petal.position.set(Math.cos(i * 1.26) * 0.24, 0.1, Math.sin(i * 1.26) * 0.24);
+        g.add(petal);
+      }
+    } else if (['blackfriday', 'descontos', 'consumidor', 'volta'].includes(theme)) {
+      const bag = box(0.42, 0.52, 0.24, color);
+      bag.position.set(0.62, -0.95, 0.1); g.add(bag);
+    } else {
+      const hat = cone(0.3, 0.66, color, 10); hat.position.y = 0.32; g.add(hat);
+      const pompom = sphere(0.1, 0xfff3df); pompom.position.y = 0.68; g.add(pompom);
+    }
+    return g;
+  }
+  function setSeasonalTheme(theme) {
+    if (theme === seasonalTheme) return;
+    seasonalTheme = theme ?? null;
+    walkers.forEach((w, i) => {
+      if (w.seasonalAccessory) { w.figure.remove(w.seasonalAccessory); w.seasonalAccessory = null; }
+      if (w.companion?.seasonalAccessory) {
+        w.companion.figure.remove(w.companion.seasonalAccessory);
+        w.companion.seasonalAccessory = null;
+      }
+      if (!seasonalTheme) return;
+      if (i % 3 === 0) {
+        w.seasonalAccessory = seasonalAccessory(seasonalTheme, i);
+        w.seasonalAccessory.position.y = 2.08 * (w.baseScale ?? 1);
+        w.figure.add(w.seasonalAccessory);
+      }
+      if (w.companion) {
+        w.companion.seasonalAccessory = seasonalAccessory(seasonalTheme, i + 1);
+        w.companion.seasonalAccessory.position.y = 2.08 * (w.companion.baseScale ?? 0.62);
+        w.companion.figure.add(w.companion.seasonalAccessory);
+      }
+    });
+  }
+
   setUnlockedSectors([]);
   const pos = new THREE.Vector3();
   const ahead = new THREE.Vector3();
@@ -1158,6 +1234,8 @@ export function createVisitors(count = AMBIENT_VISITORS) {
     deliveryState,
     setSpecialVisitors,
     specialVisitorState,
+    setSeasonalTheme,
+    get seasonalTheme() { return seasonalTheme; },
     lowpolyState,
     get farLod() { return farLod; },
     /** Posições dos visitantes ativos (verificação automatizada). */

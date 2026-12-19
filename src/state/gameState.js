@@ -176,11 +176,14 @@ import {
 import {
   createSpecialVisitorsState, sanitizeSpecialVisitorsState,
 } from '../systems/specialVisitors.js';
+import {
+  createSeasonalState, sanitizeSeasonal,
+} from '../systems/seasonal.js';
 
 export { formatMoney };
 
 export const SAVE_KEY = 'shopping-empire-save';
-export const SAVE_VERSION = 24;
+export const SAVE_VERSION = 25;
 
 export function createInitialState(now = Date.now()) {
   const state = {
@@ -210,6 +213,7 @@ export function createInitialState(now = Date.now()) {
     mobility: createMobilityState(), // mobilidade urbana (Etapa 23)
     competition: createCompetitionState(), // concorrência regional (Etapa 24)
     specialVisitors: createSpecialVisitorsState(now), // VIP/fidelidade (Etapa 25)
+    seasonal: createSeasonalState(now), // calendário sazonal (Etapa 26)
     offline: createOfflineState(now), // ganhos offline (Prompt 10)
     createdAt: now,
     updatedAt: now,
@@ -547,6 +551,13 @@ export function sanitizeState(raw, now = Date.now()) {
   sanitizeSpecialVisitorsState(
     base,
     isFiniteNumber(raw.version) && raw.version >= 24 ? raw.specialVisitors : null,
+    now,
+  );
+  // Calendário sazonal (Etapa 26): só save v25 traz o bloco; save anterior
+  // nasce em 15 de novembro do ano 1, sem custo nem recompensa retroativa.
+  sanitizeSeasonal(
+    base,
+    isFiniteNumber(raw.version) && raw.version >= 25 ? raw.seasonal : null,
     now,
   );
   if (isFiniteNumber(raw.createdAt)) base.createdAt = raw.createdAt;
