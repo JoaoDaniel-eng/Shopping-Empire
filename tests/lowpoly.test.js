@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  STAFF_KINDS, VEHICLE_KINDS, VISITOR_ARCHETYPES, buildFarVersion,
+  SPECIAL_MODELS, STAFF_KINDS, VEHICLE_KINDS, VISITOR_ARCHETYPES,
+  buildFarVersion, createSpecialVisitorVariant,
   createStaffVariant, createVehicleVariant, createVisitorVariant,
   modelStats, poseIdle, poseQueue, poseReset, poseRun, poseSit, poseTalk,
   poseWalk, poseWork, rollWheels, withFarLod,
@@ -142,4 +143,23 @@ test('veículos: 8 tipos detalhados, rodas giram com a distância', () => {
   };
   assert.ok(lengthOf(bus) > lengthOf(popular) * 1.5);
   assert.equal(bus.userData.vehicleType, 'onibus');
+});
+
+test('especiais (Etapa 25): silhuetas próprias com custo de visitante comum', () => {
+  assert.ok(SPECIAL_MODELS.length >= 12);
+  const signatures = new Set();
+  for (const model of SPECIAL_MODELS) {
+    const figure = createSpecialVisitorVariant({
+      model, skin: 0xe8b48c, hair: 0x3a2a1e, hairStyle: 'long',
+      primary: 0x8a5aa8, accent: 0xf2b544,
+    });
+    assert.equal(figure.userData.kind, `especial:${model}`);
+    const stats = modelStats(figure);
+    assert.ok(stats.meshes >= 9 && stats.meshes <= 14, `${model}: ${stats.meshes} malhas`);
+    assert.ok(stats.triangles > 500 && stats.triangles < 2400, `${model}: ${stats.triangles} tri`);
+    signatures.add(stats.triangles);
+    assert.equal(modelStats(buildFarVersion(figure)).meshes, 1,
+      `${model} LOD distante precisa ser 1 malha`);
+  }
+  assert.ok(signatures.size >= 8, 'categorias precisam de silhuetas próprias');
 });

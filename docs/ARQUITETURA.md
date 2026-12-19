@@ -1400,3 +1400,57 @@ escala de porte em grupo interno não regrediram o LOD.
   `scripts/verify-etapa24.mjs` (headless desktop/mobile: abas, campanha e
   prêmio pela interface, persistência, zero console; capturas
   `screenshots/etapa24-*.png`).
+
+
+### Etapa 25 — Clientes VIP, personalidades e visitantes especiais
+
+- **Dados/sistema**: `src/data/specialVisitorsConfig.js` (6 categorias,
+  8 personalidades, 18 pessoas nomeadas com look fixo, 5 níveis de
+  fidelidade, 6 benefícios, 8 eventos, 7 dimensões de avaliação, tetos:
+  fluxo +6%, temporário +3,5%, ticket +4,5%, popularidade +4/−1,
+  6 simultâneos) e `src/systems/specialVisitors.js` (desbloqueio por
+  nível/reputação/lojas/atrações, escolha de loja por
+  personalidade/preferência/estoque/preço/prestígio, visita com permanência
+  por categoria, gasto atribuído limitado a 30% das vendas reais do
+  subpasso e ao teto da visita — nenhum dinheiro novo é criado,
+  satisfação das condições reais, fidelidade, avaliações com ponto fraco
+  e rota, oportunidades máx. 4 abertas/resgate único, eventos com
+  cooldown/XP/convidado da categoria).
+- **Integrações**: parcela `especiais` na conta aberta
+  (`customerFlowReport`, partes somam o total); `storeSpecialFactor` no
+  multiplicador de vendas (afinidade premium/fiel com teto menos desconto
+  real do programa); custo do programa em `totals.relationshipCostPerMin`
+  → despesas/líquido uma vez; `processSpecialVisitors` em cada subpasso
+  de `accrueEconomy` com as vendas reais por loja e na coleta offline
+  (minutos contados × eficiência, teto 720, sem gasto atribuído);
+  popularidade parte `specialVisitors` (teto +4/−1); finanças categoria
+  `relacionamento`, livro-caixa `totalRelationshipCosts`; missões
+  métricas `specialVisits`, `loyalCustomers`, `positiveReviews`,
+  `specialEvents`, `opportunitiesClaimed`, 6 conquistas (117) + diária
+  `clientes-facil`; descoberta `sistema:clientes` no objetivo guiado.
+- **Cena/performance**: `createSpecialVisitorVariant` em
+  `lowpolyModels.js` (13 modelos com silhueta/acessório próprios, mesma
+  identidade low-poly, LOD distante fundido); pool com teto de 6 em
+  `visitors.js` com anel da categoria, poses por categoria (foto/conversa,
+  fila, passeio), pose congelada no LOD distante e **troca 1:1 com
+  visitantes comuns** — draw calls medidos nas mesmas vistas da Etapa 23
+  no `verify-etapa25` (entrada/visão geral relatados na entrega).
+- **Painel**: `src/ui/specialVisitorsPanel.js` (5 abas) via botão
+  **Clientes**, atualização por assinatura estrutural sem desanexar
+  botões; ações benefício/evento/resgate/atalho pelo `main.js`.
+- **Save v24**: `state.specialVisitors` (pessoas/visitas/fidelidade/
+  satisfação/gasto, programa, evento/cooldowns, avaliações,
+  oportunidades, histórico, boosts, estatísticas) +
+  `economy.totalRelationshipCosts`; migração sem histórico inventado;
+  saneamento limita valores e remove benefício/oportunidade desconhecidos.
+- **Verificação**: `tests/specialVisitors.test.js` (14 testes: categorias/
+  personalidades/modelos, início protegido, VIP escolhe loja compatível e
+  compra do estoque real sem duplicar dinheiro, programa cobra uma
+  vez/operação por minuto, influenciador avalia e visibilidade com teto,
+  fidelidade sobe de nível, evento custo/XP/cooldown, avaliação real com
+  atalho, oportunidade resgate único, tetos, save v24/migração/saneamento,
+  offline sem duplicar, teto de 6 simultâneos, ritmo inicial) +
+  `scripts/verify-etapa25.mjs` (headless desktop/mobile: abas,
+  benefício/evento/resgate pela interface, especiais no mapa,
+  persistência, draw calls, zero console; capturas
+  `screenshots/etapa25-*.png`).

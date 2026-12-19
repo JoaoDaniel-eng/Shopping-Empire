@@ -391,7 +391,7 @@ test('evento: expira sem punir, entra em resfriamento e depois libera', () => {
 });
 
 test('migração v12 → v14: cinema/fliperama viram atrações sem perder nada', () => {
-  assert.equal(SAVE_VERSION, 23);
+  assert.equal(SAVE_VERSION, 24);
   const old = stateWith(['cafeteria', 'cinema', 'fliperama']);
   old.version = 12;
   delete old.entertainment;
@@ -400,7 +400,7 @@ test('migração v12 → v14: cinema/fliperama viram atrações sem perder nada'
   cinema.specialUpgrades = ['salas-premium']; // especial de categoria antigo
   const staffCount = cinema.staff.length;
   const migrated = sanitizeState(JSON.parse(JSON.stringify(old)));
-  assert.equal(migrated.version, 23);
+  assert.equal(migrated.version, 24);
   const migratedCinema = migrated.stores.find((s) => s.typeId === 'cinema');
   assert.ok(migratedCinema, 'cinema preservado');
   assert.equal(migratedCinema.level, 5);

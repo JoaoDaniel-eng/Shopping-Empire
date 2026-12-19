@@ -83,6 +83,11 @@ import {
   claimCompetitiveEvent, competitionReport as buildCompetitionReport,
   startCompetitiveCampaign,
 } from './systems/competition.js';
+import {
+  claimOpportunity, specialVisitorsReport as buildSpecialReport,
+  startSpecialEvent, toggleRelationshipBenefit,
+} from './systems/specialVisitors.js';
+import { VISITOR_KINDS } from './data/specialVisitorsConfig.js';
 import { busStopById } from './data/mobilityConfig.js';
 import {
   attractionMetaOf, entertainmentDiversity, eventCatalogReport,
@@ -927,6 +932,10 @@ function financeRoute(route) {
     hud.openCompetitionPanel();
     return;
   }
+  if (route === 'clientes') {
+    hud.openSpecialPanel();
+    return;
+  }
   guidanceRoute(route);
 }
 
@@ -1537,6 +1546,53 @@ function competitionAction(action, id) {
   syncMissions({ announce: true });
   syncGuidance();
   return result;
+}
+
+// ── Clientes VIP e relacionamento (Etapa 25) ─────────────────────────────
+function specialPanelReport() {
+  return buildSpecialReport(state);
+}
+
+/** Benefício do programa, evento especial ou resgate de oportunidade. */
+function specialAction(action, id) {
+  accrueEconomy(state);
+  const result = action === 'claim'
+    ? claimOpportunity(state, id)
+    : action === 'event'
+      ? startSpecialEvent(state, id)
+      : toggleRelationshipBenefit(state, id);
+  if (!result.ok) {
+    hud.showToast(result.message, { error: true, ms: 5600 });
+    hud.updateSpecialPanel(true);
+    return result;
+  }
+  refreshEconomyHud();
+  hud.updateSpecialPanel(true);
+  hud.updateFinancePanel();
+  syncSpecialVisitorsScene();
+  saveNow();
+  hud.showToast(result.message, { ms: 5600 });
+  syncMissions({ announce: true });
+  syncGuidance();
+  return result;
+}
+
+/** Espelha os especiais presentes no mapa (pool com teto, troca 1:1). */
+function syncSpecialVisitorsScene() {
+  const report = buildSpecialReport(state);
+  visitors.setSpecialVisitors(report.present.map((person) => {
+    const instance = state.stores.find((store) => store.id === person.currentStoreId);
+    const lot = instance ? lotById(instance.lotId) : null;
+    return {
+      id: person.def.id,
+      kind: person.def.kind,
+      look: person.def.look,
+      color: VISITOR_KINDS[person.def.kind]?.color ?? 0xf2b544,
+      x: lot?.x ?? 0,
+      z: (lot?.z ?? 8) + 6.5,
+      y: 0.22,
+    };
+  }));
 }
 
 function focusParkingArea(areaId) {
@@ -3203,6 +3259,10 @@ function guidanceRoute(route, departmentId = null, storeId = null) {
     hud.openMobilityPanel();
   } else if (route === 'mercado') {
     hud.openCompetitionPanel();
+  } else if (route === 'clientes') {
+    hud.openSpecialPanel();
+  } else if (route === 'entretenimento') {
+    hud.openEntertainmentPanel();
   } else if (route === 'estoque') {
     hud.openInventoryPanel({ storeId });
   } else if (route === 'shopping') {
@@ -3420,6 +3480,9 @@ const hud = createHud(document.getElementById('hud'), {
   getCompetitionReport: competitionPanelReport,
   onCompetitionAction: competitionAction,
   onCompetitionRoute: (route) => guidanceRoute(route),
+  getSpecialReport: specialPanelReport,
+  onSpecialAction: specialAction,
+  onSpecialRoute: (route) => guidanceRoute(route),
   getStaffReport: staffReport,
   getAdministrationReport: administrationReportForHud,
   onHireDepartmentStaff: hireDepartmentStaffAction,
@@ -3706,6 +3769,8 @@ function economyTick() {
   if (hud.isInfrastructureOpen() && economySaveCounter % 4 === 0) hud.updateInfrastructurePanel();
   if (hud.isMobilityOpen() && economySaveCounter % 4 === 0) hud.updateMobilityPanel();
   if (hud.isCompetitionOpen() && economySaveCounter % 4 === 0) hud.updateCompetitionPanel();
+  if (economySaveCounter % 4 === 0) syncSpecialVisitorsScene();
+  if (hud.isSpecialOpen() && economySaveCounter % 4 === 0) hud.updateSpecialPanel();
   if (economySaveCounter % 4 === 0) {
     syncFloorVisitors();
     hud.updateFloorSelector(architectureReport());
@@ -3830,7 +3895,7 @@ function screenPosition(x, y, z) {
 }
 
 window.__SHOPPING_EMPIRE__ = {
-  version: '0.24.0-etapa24',
+  version: '0.25.0-etapa25',
   guidanceReport: () => syncGuidance(),
   restartTutorial: () => { restartTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
   skipTutorial: () => { skipTutorial(state); syncGuidance(); saveNow(); return tutorialReport(state); },
@@ -4032,6 +4097,10 @@ window.__SHOPPING_EMPIRE__ = {
   openCompetition: (tab) => hud.openCompetitionPanel(tab),
   competitionReport: competitionPanelReport,
   competitionAction,
+  openSpecial: (tab) => hud.openSpecialPanel(tab),
+  specialReport: specialPanelReport,
+  specialAction,
+  specialSceneState: () => visitors.specialVisitorState(),
   setParkingPrice: setParkingPriceAction,
   focusParkingArea,
   spawnParkingVehicle: () => world.parkingVehicles.spawnOne(),

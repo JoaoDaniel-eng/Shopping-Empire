@@ -374,6 +374,21 @@ export function unlockCandidates(state) {
     notice: 'Central de Mercado: seis concorrentes disputam os visitantes da região — veja sua participação e o ranking no botão Mercado.',
   });
 
+  // Clientes VIP e relacionamento (Etapa 25): descoberta quando já há
+  // movimento para rostos conhecidos aparecerem (2 estabelecimentos).
+  candidates.push({
+    id: 'sistema:clientes',
+    kind: 'sistema',
+    title: 'Clientes VIP e fidelidade',
+    description: 'Visitantes especiais nomeados, programa de relacionamento e avaliações.',
+    route: 'clientes',
+    unlocked: stores >= 2,
+    available: stores >= 2,
+    progress: clamp(stores / 2, 0, 1),
+    progressLabel: `lojas ${stores}/2`,
+    notice: 'Clientes especiais: rostos conhecidos, fidelidade e avaliações reais no botão Clientes.',
+  });
+
   for (const def of STORE_CATALOG) {
     if (!attractionMetaOf(def.id)) continue;
     const unlocked = attractionUnlocked(state, def);
@@ -508,6 +523,11 @@ const MISSION_ROUTES = {
   anchors: 'comercial',
   prestigeBrands: 'comercial',
   contractsSigned: 'comercial',
+  specialVisits: 'clientes',
+  loyalCustomers: 'clientes',
+  positiveReviews: 'clientes',
+  specialEvents: 'clientes',
+  opportunitiesClaimed: 'clientes',
 };
 
 function formatMissionProgress(mission) {

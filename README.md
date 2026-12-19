@@ -6,7 +6,7 @@ mecânicas de *Idle Bank Tycoon*, *Idle Supermarket Tycoon* e *Idle Theme
 Park Tycoon*, com apresentação caprichada no espírito de *Township* (sem
 copiar nenhum elemento protegido — tudo aqui é original).
 
-**Estado atual: Etapa 24 — concorrência comercial e mercado regional (sobre a Etapa 23).**
+**Estado atual: Etapa 25 — clientes VIP, personalidades e visitantes especiais (sobre a Etapa 24).**
 Sobre a fundação (01), a construção (02), a economia (03), a equipe
 individual (05), as melhorias/progressão (06), a expansão do mapa (07) e
 as missões/conquistas (08), o shopping agora tem **reputação 0–100**
@@ -848,3 +848,56 @@ concorrência) + diária de mercado. Offline evolui rivais/mercado
 proporcionalmente, sem punir ausência. Save **v23** guarda rivais,
 mercado, campanhas, eventos, histórico e estatísticas; save antigo migra
 com os rivais já na sua faixa de estágio, sem penalidade retroativa.
+
+
+## Etapa 25 — Clientes VIP, personalidades e visitantes especiais
+
+**18 pessoas nomeadas** frequentam o shopping em 6 categorias — **VIP**
+(poder de compra e gosto premium), **frequente** (lojas favoritas e
+fidelidade), **influenciador** (divulga lojas e eventos), **empresário**
+(avalia oportunidades), **celebridade fictícia** (atrai público em
+aparições) e **turista** (entretenimento, alimentação, fica mais tempo) —
+cada uma com nome, idade visual, estilo, personalidade (econômico,
+consumista, exigente, familiar, tecnologia, moda, gastronomia,
+entretenimento), categorias favoritas e modelo low-poly reconhecível com
+silhueta e acessório próprios (bolsa dourada, celular com ring light,
+maleta, microfone de estrela, mochila e câmera, família com criança) e
+anel discreto da cor da categoria nos pés. No máximo **6 simultâneos** no
+mapa, ocupando o lugar de visitantes comuns (troca 1:1, sem pesar no FPS).
+
+Eles são uma **fatia nomeada do fluxo de clientes existente** — ninguém é
+contado duas vezes e presença não gera dinheiro artificial: o gasto de
+cada visita é atribuído às **vendas reais das lojas** (o VIP consome o
+estoque de verdade pela cesta da Etapa 20). A escolha da loja segue
+personalidade e preferências (premium para VIP, favorita para frequente,
+preço para econômico, nível para exigente, atrações para turista). O
+efeito no fluxo entra na conta aberta como a parcela **"Visitantes
+especiais e fidelidade"**, com **teto de +6%** (visibilidade temporária de
+influenciador/celebridade/evento até +3,5%) e **sem penalidade**.
+
+**Fidelidade** sobe com visitas satisfatórias: Visitante → Cliente
+recorrente → Cliente fiel → Cliente especial → Cliente VIP; fiel volta
+mais cedo e prefere seu shopping. O **programa de relacionamento** tem 6
+benefícios ligáveis (clube de fidelidade, descontos para fiéis, promoções
+personalizadas, atendimento prioritário, eventos exclusivos, experiências
+VIP) com custo de implantação uma vez e operação por minuto registrada
+nas finanças — desconto é desconto real no ticket, sem segunda moeda.
+**8 eventos especiais** (celebridade, influenciador, lançamento,
+colecionadores, feira tech, desfile, gastronômico, familiar) usam o
+sistema de eventos existente, com custo, duração, visibilidade dentro do
+teto e XP ao concluir. **Avaliações** nascem das condições reais
+(atendimento, variedade, produtos, preços, entretenimento, limpeza,
+acessibilidade): a positiva ajuda popularidade (teto +4), a negativa
+aponta o problema corrigível com atalho para a tela que resolve.
+**Oportunidades** de empresários/VIPs/influenciadores viram objetivos com
+recompensa em dinheiro + XP, resgate único.
+
+**Central de Relacionamento** (botão **Clientes**): Visitantes,
+Fidelidade, Avaliações, Oportunidades (com os eventos) e Relacionamento
+(benefícios/custos/resultados). Desbloqueios por nível, reputação, lojas
+e atrações — celebridade só em shopping desenvolvido; início protegido.
+São **117 conquistas** (6 novas de relacionamento) + diária de clientes.
+Offline progride visitas/fidelidade proporcionalmente com teto, sem gasto
+inventado. Save **v24** guarda pessoas, fidelidade, programa, avaliações,
+oportunidades, eventos e histórico; save antigo migra sem histórico
+inventado nem custo retroativo.

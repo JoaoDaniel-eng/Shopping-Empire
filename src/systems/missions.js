@@ -331,6 +331,15 @@ export function metricValue(state, metric, report = null) {
     case 'regionalAwards': return state.competition?.stats?.awardsWon ?? 0;
     case 'regionalPositionScore':
       return Math.max(0, 8 - (state.competition?.stats?.bestRank ?? 7));
+    // Etapa 25: relacionamento derivado das estatísticas reais.
+    case 'specialVisits': return state.specialVisitors?.stats?.visits ?? 0;
+    case 'positiveReviews': return state.specialVisitors?.stats?.positiveReviews ?? 0;
+    case 'specialEvents': return state.specialVisitors?.stats?.eventsStarted ?? 0;
+    case 'opportunitiesClaimed':
+      return state.specialVisitors?.stats?.opportunitiesClaimed ?? 0;
+    case 'loyalCustomers':
+      return Object.values(state.specialVisitors?.people ?? {})
+        .filter((entry) => (entry.loyaltyPoints ?? 0) >= 120).length;
     case 'alternativeVisitors': return Math.floor(
       (state.mobility?.stats?.bikeVisitors ?? 0)
       + (state.mobility?.stats?.motoVisitors ?? 0)
@@ -601,6 +610,8 @@ export function dailyEligibility(state, report = null) {
     busLineActive: Object.keys(state.mobility?.lines ?? {}).length > 0,
     // Etapa 24: diária competitiva só com shopping já no mercado (3+ lojas).
     competitionReady: stores.length >= 3 && spendableMoney(state) >= 1800,
+    // Etapa 25: diária de especiais só com movimento para recebê-los.
+    specialVisitorsReady: stores.length >= 2,
     activeLoan: (state.finance?.loans?.length ?? 0) > 0,
     reputationRoom: reputationScoreOf(state) < 90
       && (state.reputation?.target ?? 0) > reputationScoreOf(state) + 2,
@@ -647,7 +658,7 @@ const BASELINE_METRICS = [
   'departmentHires', 'departmentUpgrades', 'problemsResolved',
   'campaignsStarted', 'qualityResolved', 'contractsSigned',
   'reserveDeposits', 'installmentsPaid', 'productsSold', 'trainingsCompleted',
-  'promotions',
+  'promotions', 'specialVisits', 'positiveReviews',
 ];
 
 /** Gera as 3 missões concretas do dia (determinístico pela data local). */

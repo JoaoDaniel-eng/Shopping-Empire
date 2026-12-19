@@ -110,6 +110,11 @@
 //   campanhas competitivas, eventos/ranking/histórico de participação) e
 //   `economy.totalCompetitionCosts`. Save anterior migra com os rivais
 //   ajustados ao estágio do jogador — sem penalidade nem bônus retroativo.
+// - v24 (Etapa 25): + `specialVisitors` (pessoas nomeadas VIP/fieis/
+//   influenciadores/empresários/celebridades/turistas, fidelidade,
+//   programa de relacionamento, avaliações, oportunidades e eventos) e
+//   `economy.totalRelationshipCosts`. Save anterior migra sem histórico
+//   inventado: ninguém visitou ainda, nenhum custo retroativo.
 // - v17 (polimento): + `guidance` (tutorial inicial, descobertas já vistas)
 //   e qualidade gráfica automática/baixa nas configurações. Save anterior
 //   nasce com tutorial concluído e descobertas marcadas: quem já joga não
@@ -168,11 +173,14 @@ import { createMobilityState, sanitizeMobilityState } from '../systems/mobility.
 import {
   createCompetitionState, sanitizeCompetitionState,
 } from '../systems/competition.js';
+import {
+  createSpecialVisitorsState, sanitizeSpecialVisitorsState,
+} from '../systems/specialVisitors.js';
 
 export { formatMoney };
 
 export const SAVE_KEY = 'shopping-empire-save';
-export const SAVE_VERSION = 23;
+export const SAVE_VERSION = 24;
 
 export function createInitialState(now = Date.now()) {
   const state = {
@@ -201,6 +209,7 @@ export function createInitialState(now = Date.now()) {
     career: createCareerState(), // evolução profissional (Etapa 21)
     mobility: createMobilityState(), // mobilidade urbana (Etapa 23)
     competition: createCompetitionState(), // concorrência regional (Etapa 24)
+    specialVisitors: createSpecialVisitorsState(now), // VIP/fidelidade (Etapa 25)
     offline: createOfflineState(now), // ganhos offline (Prompt 10)
     createdAt: now,
     updatedAt: now,
@@ -326,7 +335,7 @@ export function sanitizeLedger(rawLedger, stores, rawState, now = Date.now()) {
       'totalOperationalQualityCosts', 'totalOperationalQualityOperations', 'totalContractFees',
       'totalLoanReceived', 'totalLoanPayments', 'totalLoanInterest', 'totalSupplyCosts',
       'totalMobilityRevenue', 'totalMobilityCosts', 'totalMobilityInvestment',
-      'totalCompetitionCosts',
+      'totalCompetitionCosts', 'totalRelationshipCosts',
     ]) {
       const value = total(rawLedger[key]);
       if (value !== null) ledger[key] = value;
@@ -531,6 +540,13 @@ export function sanitizeState(raw, now = Date.now()) {
   sanitizeCompetitionState(
     base,
     isFiniteNumber(raw.version) && raw.version >= 23 ? raw.competition : null,
+    now,
+  );
+  // Visitantes especiais (Etapa 25): só save v24 traz o bloco; save
+  // anterior migra sem visitas/fidelidade inventadas e sem custo.
+  sanitizeSpecialVisitorsState(
+    base,
+    isFiniteNumber(raw.version) && raw.version >= 24 ? raw.specialVisitors : null,
     now,
   );
   if (isFiniteNumber(raw.createdAt)) base.createdAt = raw.createdAt;

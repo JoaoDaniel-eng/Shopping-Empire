@@ -101,6 +101,12 @@ export const METRIC_FORMAT = {
   competitionCampaigns: 'count',
   regionalAwards: 'count',
   regionalPositionScore: 'count',
+  // Etapa 25: clientes VIP e relacionamento.
+  specialVisits: 'count',
+  loyalCustomers: 'count',
+  positiveReviews: 'count',
+  specialEvents: 'count',
+  opportunitiesClaimed: 'count',
 };
 
 // ── Missões principais (sequência guiada, 20) ────────────────────────────────
@@ -246,6 +252,7 @@ export const ACHIEVEMENT_CATEGORIES = [
   { id: 'carreira', label: 'Carreira e treinamento', icon: 'staff' },
   { id: 'mobilidade', label: 'Mobilidade e transporte', icon: 'mobilidade' },
   { id: 'concorrencia', label: 'Concorrência e mercado regional', icon: 'trophy' },
+  { id: 'relacionamento', label: 'Clientes VIP e relacionamento', icon: 'crown' },
 ];
 
 export const ACHIEVEMENTS = [
@@ -820,6 +827,37 @@ export const ACHIEVEMENTS = [
     title: 'Líder do mercado', description: 'Chegue ao 1º lugar do ranking regional.',
     metric: 'regionalPositionScore', target: 7, reward: { money: 40000, xp: 500 },
   },
+  // Clientes VIP e relacionamento (Etapa 25)
+  {
+    id: 'primeiro-especial', category: 'relacionamento', icon: 'people',
+    title: 'Rosto conhecido', description: 'Receba 5 visitas de clientes especiais nomeados.',
+    metric: 'specialVisits', target: 5, reward: { money: 2000, xp: 50 },
+  },
+  {
+    id: 'clientela-fiel', category: 'relacionamento', icon: 'people',
+    title: 'Clientela fiel', description: 'Tenha 3 clientes no nível Fiel ou acima.',
+    metric: 'loyalCustomers', target: 3, reward: { money: 6000, xp: 130 },
+  },
+  {
+    id: 'bem-avaliado', category: 'relacionamento', icon: 'star',
+    title: 'Bem avaliado', description: 'Receba 10 avaliações positivas de visitantes especiais.',
+    metric: 'positiveReviews', target: 10, reward: { money: 7000, xp: 150 },
+  },
+  {
+    id: 'evento-vip', category: 'relacionamento', icon: 'spark',
+    title: 'Noite de gala', description: 'Realize um evento com visitante especial.',
+    metric: 'specialEvents', target: 1, reward: { money: 5000, xp: 110 },
+  },
+  {
+    id: 'oportunidade-fechada', category: 'relacionamento', icon: 'finance',
+    title: 'Oportunidade fechada', description: 'Conclua uma oportunidade de visitante especial.',
+    metric: 'opportunitiesClaimed', target: 1, reward: { money: 6000, xp: 130 },
+  },
+  {
+    id: 'clube-vip', category: 'relacionamento', icon: 'crown',
+    title: 'Clube VIP', description: 'Tenha 6 clientes fiéis ou acima frequentando o shopping.',
+    metric: 'loyalCustomers', target: 6, reward: { money: 18000, xp: 320 },
+  },
   {
     id: 'fluxo-100', category: 'carreira', icon: 'visitors',
     title: 'Shopping bombando', description: 'Alcance 100 clientes/min entrando no shopping (lojas, marketing e beleza).',
@@ -931,6 +969,12 @@ export const DAILY_TEMPLATES = [
     title: 'Disputa do dia', metric: 'competitionCampaigns', target: 1,
     requires: 'competitionReady',
     describe: () => 'Lance 1 campanha competitiva na Central de Mercado hoje.',
+  },
+  {
+    id: 'clientes-facil', difficulty: 'facil', icon: 'crown',
+    title: 'Clientes do dia', metric: 'specialVisits', target: 2,
+    requires: 'specialVisitorsReady',
+    describe: () => 'Receba 2 visitas de clientes especiais hoje (veja o botão Clientes).',
   },
   {
     id: 'satisfacao-facil', difficulty: 'facil', icon: 'reputation',

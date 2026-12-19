@@ -70,6 +70,9 @@ import {
 import { INVENTORY_CONFIG } from '../data/productsConfig.js';
 import { mobilityReport, processMobility } from './mobility.js';
 import { competitionFlow, processCompetition } from './competition.js';
+import {
+  processSpecialVisitors, programEffects, specialFlow, storeSpecialFactor,
+} from './specialVisitors.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -112,6 +115,7 @@ export function createLedger(now = Date.now()) {
     totalMobilityCosts: 0, // operação de ônibus/manutenção viária (Etapa 23)
     totalMobilityInvestment: 0, // pontos/linhas/vias comprados (Etapa 23)
     totalCompetitionCosts: 0, // campanhas competitivas regionais (Etapa 24)
+    totalRelationshipCosts: 0, // programa de relacionamento/eventos VIP (Etapa 25)
     lastAccrualAt: now, // marco do último crédito (tempo real)
     lastSeenAt: now, // último instante com o jogador presente (offline)
   };
@@ -162,6 +166,7 @@ export function ledgerTotals(ledger) {
     totalMobilityCosts: ledger.totalMobilityCosts ?? 0,
     totalMobilityInvestment: ledger.totalMobilityInvestment ?? 0,
     totalCompetitionCosts: ledger.totalCompetitionCosts ?? 0,
+    totalRelationshipCosts: ledger.totalRelationshipCosts ?? 0,
     // Lucro operacional acumulado (receita − despesas do dia a dia).
     // Construção é investimento e aparece separada; saldo ≈ inicial +
     // lucro operacional − construção (numa partida nova, exato).
@@ -257,6 +262,15 @@ export function customerFlowReport(state, config = ECONOMY_CONFIG, now = economy
     competition.protectedStart
       ? `participação ${competition.sharePercent.toLocaleString('pt-BR')}% da região · início protegido, sem efeito ainda`
       : `participação ${competition.sharePercent.toLocaleString('pt-BR')}% da região · tetos +10%/−6%`);
+  // Visitantes especiais e fidelidade (Etapa 25): fatia nomeada do mesmo
+  // fluxo — fidelidade acumulada, programa de relacionamento e
+  // visibilidade temporária (influenciador/celebridade/evento), teto +6%
+  // e sem penalidade (presença não gera visitante contado duas vezes).
+  const special = specialFlow(state, now);
+  applyFactor('especiais', 'Visitantes especiais e fidelidade', special.factor,
+    special.bonus > 0
+      ? `fidelidade +${(special.loyaltyBonus * 100).toFixed(1)}% · programa +${(special.programBonus * 100).toFixed(1)}% · visibilidade +${(special.temporaryBonus * 100).toFixed(1)}% · teto +6%`
+      : 'conheça clientes fiéis, VIPs e influenciadores no botão Clientes');
   const demandPerMin = flow;
   // Mobilidade urbana (Etapa 23): o mesmo fluxo repartido por meio de
   // transporte. Acesso (ônibus/táxi/bike/vias) atrai quem não tem carro;
@@ -285,6 +299,7 @@ export function customerFlowReport(state, config = ECONOMY_CONFIG, now = economy
     totalPerMin: round2(flow + parkingDelta),
     mobility,
     competition,
+    specialVisitors: special,
     parkingDemandInput: round2(parkingDemandInput),
     parkingFactor: parking.trafficFactor,
     marketingFactor: marketing.trafficFactor,
@@ -361,6 +376,8 @@ export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(
   const administrationTotal = instances.length ? administration.totalCostPerMin : 0;
   // Infraestrutura de segurança (Etapa 17): operação central, uma vez só.
   const qualityTotal = instances.length ? quality.operatingPerMin : 0;
+  // Programa de relacionamento (Etapa 25): operação central, uma vez só.
+  const relationshipTotal = instances.length ? programEffects(state).costPerMin : 0;
   const administrationShare = 0;
 
   const stores = instances.map((inst, i) => {
@@ -460,7 +477,10 @@ export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(
         MARKETING_CAPS.combinedTemporarySalesCap,
         eventSalesFactor(state, def, now) * marketing.salesFactorFor(def),
       )
-      * administration.operationsSalesFactor;
+      * administration.operationsSalesFactor
+      // Etapa 25: afinidade premium/fiel dos especiais presentes (teto)
+      // menos o desconto real do programa de relacionamento.
+      * storeSpecialFactor(state, def, now);
     const potentialCustomers = Math.min(capacityThroughput, staffThroughput);
     let salesPerMin;
     let potentialSalesPerMin;
@@ -634,19 +654,22 @@ export function computeEconomy(state, config = ECONOMY_CONFIG, now = economyNow(
     departmentOperatingPerMin: administration.operatingPerMin,
     administrationPerMin: administrationTotal,
     expensesPerMin: sum('expensesPerMin') + administrationTotal + qualityTotal
-      + (instances.length ? mobility.costPerMin : 0),
+      + relationshipTotal + (instances.length ? mobility.costPerMin : 0),
     // Etapa 12: receita do estacionamento pago entra no bruto/líquido do
     // shopping como linha própria (complementar às lojas).
     parkingPerMin: parking.revenuePerMin,
     mobilityRevenuePerMin: instances.length ? mobility.revenuePerMin : 0,
     mobilityCostPerMin: instances.length ? mobility.costPerMin : 0,
     mobilityNetPerMin: instances.length ? mobility.netPerMin : 0,
+    relationshipCostPerMin: relationshipTotal,
     cogsPerMin: sum('cogsPerMin'),
     storesNetPerMin: sum('netPerMin'),
     netPerMin: sum('netPerMin') + parking.revenuePerMin
-      + (instances.length ? mobility.netPerMin : 0) - administrationTotal - qualityTotal,
+      + (instances.length ? mobility.netPerMin : 0) - administrationTotal - qualityTotal
+      - relationshipTotal,
     cashNetPerMin: sum('cashNetPerMin') + parking.revenuePerMin
-      + (instances.length ? mobility.netPerMin : 0) - administrationTotal - qualityTotal,
+      + (instances.length ? mobility.netPerMin : 0) - administrationTotal - qualityTotal
+      - relationshipTotal,
   };
   totals.grossPerMin += parking.revenuePerMin + totals.mobilityRevenuePerMin;
   // Etapa 14: ingressos das atrações são parte das vendas — a participação
@@ -811,7 +834,7 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     elapsedMs: 0, sales: 0, rent: 0, parking: 0, gross: 0, expenses: 0, net: 0,
     customersServed: 0, netPerMin: 0, perStore: [], supplyCost: 0,
     deliveries: 0, autoOrders: 0, lostRevenue: 0, unitsSold: 0,
-    mobilityRevenue: 0, mobilityCost: 0,
+    mobilityRevenue: 0, mobilityCost: 0, relationshipCost: 0,
   };
   if (!ledger || !Number.isFinite(now)) return zero;
   if (!Number.isFinite(ledger.lastAccrualAt)) {
@@ -839,7 +862,7 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     qualityOperations: 0, attractionRevenue: 0, attractionVisitors: 0,
     customersServed: 0, supplyCost: 0, deliveries: 0, autoOrders: 0,
     lostRevenue: 0, unitsSold: 0, administration: 0,
-    mobilityRevenue: 0, mobilityCost: 0,
+    mobilityRevenue: 0, mobilityCost: 0, relationshipCost: 0,
   };
   const perStoreMap = new Map();
   let report = null;
@@ -853,6 +876,7 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     const t = report.totals;
     // Vendas reais: atração por ingresso; loja consome o estoque da cesta.
     let stepSales = 0;
+    const stepSalesByStore = {};
     for (const storeEcon of report.stores) {
       const instance = state.stores.find((s) => s.id === storeEcon.storeId);
       let storeSales;
@@ -867,6 +891,7 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
         storeSales = storeEcon.salesPerMin * stepMinutes;
       }
       stepSales += storeSales;
+      stepSalesByStore[storeEcon.storeId] = storeSales;
       const row = perStoreMap.get(storeEcon.storeId) ?? {
         storeId: storeEcon.storeId, sales: 0, rent: 0, expenses: 0, supply: 0,
       };
@@ -894,6 +919,12 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     agg.mobilityCost += (t.mobilityCostPerMin ?? 0) * stepMinutes * expenseScale;
     processMobility(state, report.mobility, stepMinutes);
     processCompetition(state, stepMinutes, stepEndMs, report.customerFlow.totalPerMin);
+    // Etapa 25: visitas/fidelidade/avaliações; gasto atribuído às vendas
+    // reais deste subpasso (nenhum dinheiro novo é criado aqui).
+    processSpecialVisitors(state, stepMinutes, stepEndMs, {
+      storeSales: stepSalesByStore,
+    });
+    agg.relationshipCost += (t.relationshipCostPerMin ?? 0) * stepMinutes * expenseScale;
     agg.expenses += stepExpenses;
     agg.salaries += t.salariesPerMin * stepMinutes * expenseScale;
     agg.maintenance += t.maintenancePerMin * stepMinutes * expenseScale;
@@ -934,6 +965,8 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     (ledger.totalMobilityRevenue ?? 0) + agg.mobilityRevenue);
   ledger.totalMobilityCosts = round2(
     (ledger.totalMobilityCosts ?? 0) + agg.mobilityCost);
+  ledger.totalRelationshipCosts = round2(
+    (ledger.totalRelationshipCosts ?? 0) + agg.relationshipCost);
   ledger.totalAttractionRevenue = round2(
     (ledger.totalAttractionRevenue ?? 0) + agg.attractionRevenue,
   );
@@ -962,7 +995,7 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     attraction: agg.attractionRevenue,
     salaries: agg.salaries,
     maintenance: agg.maintenance,
-    operational: agg.operational,
+    operational: agg.operational + agg.relationshipCost,
     mobilityRevenue: agg.mobilityRevenue,
     mobilityCost: agg.mobilityCost,
   }, state.stats.money);
@@ -1014,6 +1047,7 @@ export function accrueEconomy(state, now = Date.now(), config = ECONOMY_CONFIG) 
     parking: agg.parking,
     mobilityRevenue: agg.mobilityRevenue,
     mobilityCost: agg.mobilityCost,
+    relationshipCost: agg.relationshipCost,
     gross,
     expenses: agg.expenses,
     supplyCost: round2(agg.supplyCost),

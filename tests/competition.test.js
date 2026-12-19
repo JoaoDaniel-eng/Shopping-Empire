@@ -55,7 +55,7 @@ function developedState() {
 test('gera seis concorrentes com perfis e estratégias diferentes', () => {
   const state = stateWithStores(3);
   const report = competitionReport(state, 40, T0);
-  assert.equal(SAVE_VERSION, 23);
+  assert.equal(SAVE_VERSION, 24);
   assert.equal(report.rivals.length, 6);
   assert.deepEqual(
     report.rivals.map((r) => r.def.profile).sort(),
@@ -242,7 +242,7 @@ test('save v23 migra sem penalidade retroativa e saneia adulteração', () => {
   raw.version = 22;
   delete raw.competition;
   const migrated = sanitizeState(raw, T0 + 1000);
-  assert.equal(migrated.version, 23);
+  assert.equal(migrated.version, 24);
   assert.equal(migrated.stores.length, veteran.stores.length);
   assert.equal(migrated.stats.money, veteran.stats.money);
   const flow = competitionFlow(migrated, T0 + 1000);

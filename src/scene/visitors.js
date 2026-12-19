@@ -18,7 +18,8 @@ import { AMBIENT_VISITORS } from '../data/catalog.js';
 import { seeded } from './props.js';
 import { FLOOR_HEIGHT } from '../data/floorsConfig.js';
 import {
-  createStaffVariant, createVisitorVariant, poseIdle, poseQueue, poseRun,
+  createSpecialVisitorVariant, createStaffVariant, createVisitorVariant,
+  poseIdle, poseQueue, poseRun,
   poseSit, poseTalk, poseWalk, poseWork, withFarLod,
 } from './lowpolyModels.js';
 
@@ -150,13 +151,17 @@ export function createVisitors(count = AMBIENT_VISITORS) {
   // agentes ambientes renderiza. A simulação/economia não muda; os agentes
   // de atração mais movimentados (primeiros da lista) ficam visíveis.
   let performanceFraction = 1;
+  // Etapa 25: especiais visíveis ocupam o lugar de visitantes comuns
+  // (troca 1:1) — o total de personagens/draw calls não cresce.
+  let specialVisibleCount = 0;
   const perfVisible = (index, total) => index < Math.max(1, Math.ceil(total * performanceFraction));
   function refreshActiveCount() {
     activeCount = Math.min(
       maxVisitors, Math.max(3, count + unlockedCount * 3 + popularityBonus + flowBonus),
     );
+    const commonVisible = Math.max(0, activeCount - specialVisibleCount);
     walkers.forEach((walker, i) => {
-      walker.figure.visible = i < activeCount && perfVisible(i, activeCount);
+      walker.figure.visible = i < commonVisible && perfVisible(i, activeCount);
     });
   }
   function setUnlockedSectors(unlockedIds = []) {
@@ -979,11 +984,128 @@ export function createVisitors(count = AMBIENT_VISITORS) {
     }
   }
 
+  // ── Visitantes especiais nomeados (Etapa 25) ───────────────────────────
+  // Pool com teto de 6, modelos reutilizáveis com LOD distante e anel
+  // discreto da cor da categoria nos pés. Cada especial visível esconde um
+  // visitante comum (refreshActiveCount), então draw calls não sobem.
+  // Atualização por distância: longe (farLod) a pose congela — só a
+  // posição anda, e o modelo é a versão fundida de 1 malha.
+  const MAX_SPECIALS = 6;
+  const specialAgents = [];
+  for (let i = 0; i < MAX_SPECIALS; i++) {
+    const figure = new THREE.Group();
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.6, 0.86, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xf2b544, transparent: true, opacity: 0.95,
+        side: THREE.DoubleSide, depthWrite: false,
+      }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.06;
+    figure.add(ring);
+    figure.visible = false;
+    group.add(figure);
+    specialAgents.push({
+      figure, ring, model: null, lod: null, companion: null,
+      personId: null, kind: null, anchor: { x: 0, z: 8, y: 0.22 },
+      phase: i * 1.7, speed: 0.045 + i * 0.004,
+    });
+  }
+
+  function setSpecialVisitors(list = []) {
+    const entries = (Array.isArray(list) ? list : []).slice(0, MAX_SPECIALS);
+    specialAgents.forEach((agent, i) => {
+      const entry = entries[i] ?? null;
+      if (!entry) {
+        agent.figure.visible = false;
+        agent.personId = null;
+        agent.kind = null;
+        return;
+      }
+      if (agent.personId !== entry.id) {
+        // Reconstrói só quando a pessoa muda (modelo fixo por pessoa).
+        if (agent.lod) agent.figure.remove(agent.lod.group);
+        if (agent.companion) agent.figure.remove(agent.companion.figure);
+        agent.companion = null;
+        const model = createSpecialVisitorVariant(entry.look ?? {});
+        agent.model = model;
+        agent.lod = withFarLod(model);
+        agent.lod.setFar(farLod);
+        agent.figure.add(agent.lod.group);
+        if ((entry.look?.model ?? '') === 'familia') {
+          const childRand = seeded(90210 + i * 131);
+          childRand(); childRand();
+          agent.companion = createVisitorFigure(childRand, 'crianca');
+          agent.companion.figure.position.set(0.92, 0, 0.18);
+          agent.companion.lod.setFar(farLod);
+          agent.figure.add(agent.companion.figure);
+        }
+        agent.personId = entry.id;
+      }
+      agent.kind = entry.kind ?? null;
+      agent.ring.material.color.setHex(entry.color ?? 0xf2b544);
+      agent.anchor = {
+        x: Number.isFinite(entry.x) ? entry.x : 0,
+        z: Number.isFinite(entry.z) ? entry.z : 8,
+        y: Number.isFinite(entry.y) ? entry.y : 0.22,
+      };
+      agent.figure.visible = true;
+    });
+    const visible = entries.length;
+    if (visible !== specialVisibleCount) {
+      specialVisibleCount = visible;
+      refreshActiveCount();
+    }
+  }
+
+  function specialVisitorState() {
+    const visible = specialAgents.filter((a) => a.figure.visible);
+    return {
+      visible: visible.length,
+      ids: visible.map((a) => a.personId),
+      kinds: visible.map((a) => a.kind),
+      maxConcurrent: MAX_SPECIALS,
+    };
+  }
+
+  function updateSpecialAgents(t) {
+    for (const agent of specialAgents) {
+      if (!agent.figure.visible || !agent.model) continue;
+      const { anchor } = agent;
+      const cycle = (t * agent.speed + agent.phase) % 1;
+      // Anda ao redor da loja visitada e pausa para interagir (foto,
+      // conversa, fila do caixa) conforme a categoria.
+      const angle = cycle * Math.PI * 2;
+      const radius = 3.4;
+      const x = anchor.x + Math.cos(angle) * radius;
+      const z = anchor.z + Math.sin(angle) * radius * 0.72;
+      const pausing = cycle > 0.62 && cycle < 0.86;
+      agent.figure.position.set(x, anchor.y, z);
+      agent.figure.rotation.y = pausing
+        ? Math.atan2(anchor.x - x, anchor.z - z)
+        : Math.atan2(-Math.sin(angle), Math.cos(angle) * 0.72);
+      if (farLod) continue; // longe: sem custo de pose
+      if (pausing) {
+        if (agent.kind === 'influenciador' || agent.kind === 'celebridade') {
+          poseTalk(agent.model, t * 2.2 + agent.phase);
+        } else if (agent.kind === 'vip' || agent.kind === 'frequente') {
+          poseQueue(agent.model, t * 1.6 + agent.phase);
+        } else {
+          poseIdle(agent.model, t * 1.4 + agent.phase);
+        }
+      } else {
+        poseWalk(agent.model, t * 6.2 + agent.phase, 0.85);
+      }
+      if (agent.companion) poseRun(agent.companion.model, t * 9 + agent.phase);
+    }
+  }
+
   // LOD distante (Etapa 22): longe/qualidade baixa, personagens viram a
   // versão fundida de 1 malha; perto, o modelo articulado completo.
   let farLod = false;
   function applyFarLod() {
-    for (const pool of [walkers, resters, floorAgents, attractionAgents, deliveryAgents]) {
+    for (const pool of [walkers, resters, floorAgents, attractionAgents, deliveryAgents, specialAgents]) {
       for (const agent of pool) {
         agent.lod?.setFar(farLod);
         if (agent.companion) agent.companion.lod.setFar(farLod);
@@ -1034,6 +1156,8 @@ export function createVisitors(count = AMBIENT_VISITORS) {
     attractionVisitorState,
     setDeliveryScenario,
     deliveryState,
+    setSpecialVisitors,
+    specialVisitorState,
     lowpolyState,
     get farLod() { return farLod; },
     /** Posições dos visitantes ativos (verificação automatizada). */
@@ -1048,6 +1172,7 @@ export function createVisitors(count = AMBIENT_VISITORS) {
       updateFloorAgents(t);
       updateAttractionAgents(t);
       updateDeliveryAgents(t);
+      updateSpecialAgents(t);
       for (let i = 0; i < activeCount; i++) {
         const w = walkers[i];
         const u = (w.offset + t * w.speed) % 1;

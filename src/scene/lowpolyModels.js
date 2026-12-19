@@ -938,6 +938,186 @@ export const VISITOR_ARCHETYPES = Object.freeze([
   'adulta-vestido', 'adulto-paleto', 'casual', 'adolescente', 'crianca', 'idosa', 'idoso',
 ]);
 
+// ── Etapa 25: visitantes especiais reconhecíveis ─────────────────────────
+// Cada categoria tem silhueta e acessório próprios (não é o mesmo modelo
+// recolorido): VIP sofisticado de bolsa dourada, frequente confortável com
+// sacola, influenciador moderno de celular com ring light, empresário social
+// de maleta, celebridade marcante de óculos escuros e microfone, turista de
+// mochila/câmera/chapéu e família (adulto + criança ao lado, no pool).
+// Mesma identidade low-poly da Etapa 22 e mesmo orçamento de malhas de um
+// visitante comum (segmentos fundidos + LOD distante de 1 malha).
+
+export const SPECIAL_MODELS = Object.freeze([
+  'vip-f', 'vip-m', 'frequente-f', 'frequente-m',
+  'influenciador-f', 'influenciador-m', 'empresario-f', 'empresario-m',
+  'celebridade-f', 'celebridade-m', 'turista-f', 'turista-m', 'familia',
+]);
+
+const goldBag = (fore) => {
+  fore.box(0.3, 0.26, 0.13, 0xf2b544, { y: -0.6, z: 0.03 });
+  fore.box(0.32, 0.06, 0.15, 0x8a5a2b, { y: -0.46, z: 0.03 });
+  fore.box(0.05, 0.18, 0.03, 0x8a5a2b, { x: -0.09, y: -0.38 });
+  fore.box(0.05, 0.18, 0.03, 0x8a5a2b, { x: 0.09, y: -0.38 });
+  fore.ball(0.045, 0xfff3df, { y: -0.58, z: 0.11 });
+};
+
+const phoneRing = (fore) => {
+  // Celular com ring light: o acessório que denuncia o influenciador.
+  fore.box(0.13, 0.24, 0.03, 0x22242e, { y: -0.52, z: 0.1, rx: -0.3 });
+  fore.box(0.1, 0.2, 0.012, 0xbfe3ff, { y: -0.52, z: 0.125, rx: -0.3 });
+  fore.cyl(0.11, 0.11, 0.025, 0xffffff, 12, { y: -0.4, z: 0.12, rx: Math.PI / 2 - 0.3 });
+  fore.cyl(0.085, 0.085, 0.03, 0x22242e, 12, { y: -0.4, z: 0.12, rx: Math.PI / 2 - 0.3 });
+};
+
+const briefcase = (fore) => {
+  fore.box(0.42, 0.34, 0.13, 0x3a2a1e, { y: -0.72, z: 0.02 });
+  fore.box(0.44, 0.05, 0.15, 0xf2b544, { y: -0.58, z: 0.02 });
+  fore.box(0.18, 0.05, 0.04, 0x22242e, { y: -0.5, z: 0.02 });
+  fore.box(0.1, 0.08, 0.03, 0xf2b544, { y: -0.72, z: 0.1 });
+};
+
+const starMic = (fore) => {
+  fore.cyl(0.03, 0.035, 0.3, 0x22242e, 6, { y: -0.55, z: 0.08, rx: 0.5 });
+  fore.ball(0.09, 0xf2b544, { y: -0.4, z: 0.15 });
+  fore.box(0.16, 0.16, 0.03, 0xffffff, { y: -0.52, z: 0.12, rx: 0.5, rz: Math.PI / 4 });
+};
+
+const cameraKit = (fore) => {
+  fore.box(0.24, 0.17, 0.14, 0x22242e, { y: -0.58, z: 0.1 });
+  fore.cyl(0.07, 0.08, 0.12, 0x3a3f4a, 9, { y: -0.58, z: 0.2, rx: Math.PI / 2 });
+  fore.cyl(0.045, 0.045, 0.02, 0xbfe3ff, 9, { y: -0.58, z: 0.27, rx: Math.PI / 2 });
+  fore.box(0.07, 0.05, 0.05, 0xf2b544, { x: 0.07, y: -0.47, z: 0.1 });
+};
+
+function galaTorso(primary, accent) {
+  // Vestido de gala longo e brilhante com faixa dourada (celebridade/VIP).
+  const torso = new Segment();
+  torso.addTextured(
+    new THREE.CylinderGeometry(0.23, 0.52, 0.78, 9, 1, true),
+    patternMaterial('stripes', hexCss(primary), '#fff3df'),
+    { y: -0.26 },
+  );
+  torso.prism(0.42, 0.5, 0.34, 0.33, 0.37, primary, { y: 0.3 });
+  torso.cyl(0.25, 0.24, 0.1, accent, 9, { y: 0.15 });
+  torso.ball(0.06, accent, { y: 0.48, z: 0.2 });
+  torso.cyl(0.16, 0.19, 0.08, accent, 8, { y: 0.53 });
+  return torso;
+}
+
+function blazerTorso(primary, accent) {
+  // Blazer aberto com blusa e colar (empresária/VIP moderna).
+  const torso = new Segment();
+  torso.prism(0.48, 0.56, 0.62, 0.37, 0.41, primary, { y: 0.28 });
+  torso.prism(0.26, 0.38, 0.54, 0.05, 0.05, 0xfff3df, { y: 0.3, z: 0.2 });
+  for (const side of [-1, 1]) {
+    torso.prism(0.12, 0.18, 0.42, 0.05, 0.05, primary, { x: side * 0.16, y: 0.38, z: 0.21, rz: side * 0.2 });
+  }
+  torso.ball(0.05, accent, { y: 0.44, z: 0.24 });
+  torso.cyl(0.26, 0.27, 0.08, accent, 8, { y: -0.02, sz: 0.78 });
+  return torso;
+}
+
+function streetTorso(primary, accent) {
+  // Jaqueta street com zíper e faixa lateral (influenciador/celebridade).
+  const torso = new Segment();
+  torso.prism(0.5, 0.58, 0.62, 0.39, 0.43, primary, { y: 0.28 });
+  torso.box(0.06, 0.56, 0.03, accent, { y: 0.28, z: 0.22 });
+  torso.box(0.52, 0.1, 0.41, accent, { y: 0.04 });
+  for (const side of [-1, 1]) {
+    torso.box(0.05, 0.4, 0.03, accent, { x: side * 0.22, y: 0.34, z: 0.21 });
+  }
+  torso.cyl(0.17, 0.2, 0.1, accent, 8, { y: 0.57 });
+  return torso;
+}
+
+/**
+ * Modelo de um visitante especial nomeado a partir do `look` salvo na
+ * definição da pessoa (pele/cabelo/roupa fixos = a mesma pessoa sempre).
+ */
+export function createSpecialVisitorVariant(look = {}) {
+  const {
+    model = 'frequente-f', skin = 0xe8b48c, hair = 0x3a2a1e,
+    hairStyle = 'long', primary = 0x8a5aa8, accent = 0xf2b544,
+  } = look;
+  const female = model.endsWith('-f') || model === 'familia';
+  const base = {
+    skin, hair, hairStyle, blush: female, kind: `especial:${model}`,
+  };
+  switch (model) {
+    case 'vip-f':
+      return dressCharacter({
+        ...base, torso: galaTorso(primary, accent), sleeve: primary,
+        skirt: true, shoe: accent, accessory: goldBag, scale: 1.0,
+      });
+    case 'vip-m':
+      return dressCharacter({
+        ...base, beard: hair, torso: suitTorso(primary, 0xfff3df, accent),
+        sleeve: primary, pants: 0x2e2a33, shoe: 0x1e1a16,
+        accessory: goldBag, scale: 1.04,
+      });
+    case 'empresario-f':
+      return dressCharacter({
+        ...base, torso: blazerTorso(primary, accent), sleeve: primary,
+        pants: 0x33303a, shoe: 0x1e1a16, accessory: briefcase, scale: 1.0,
+      });
+    case 'empresario-m':
+      return dressCharacter({
+        ...base, beard: hair, torso: suitTorso(primary, 0xfff3df, accent),
+        sleeve: primary, pants: 0x2e3440, shoe: 0x1e1a16,
+        accessory: briefcase, scale: 1.03,
+      });
+    case 'influenciador-f':
+    case 'influenciador-m':
+      return dressCharacter({
+        ...base, hat: model === 'influenciador-m' ? `cap:${hexCss(accent).slice(1)}` : null,
+        torso: streetTorso(primary, accent), sleeve: primary,
+        pants: 0x3a4252, shoe: 0xffffff, sock: accent,
+        accessory: phoneRing, scale: 0.97,
+      });
+    case 'celebridade-f':
+      return dressCharacter({
+        ...base, sunglasses: true, torso: galaTorso(primary, accent),
+        sleeve: primary, skirt: true, shoe: accent, accessory: starMic, scale: 1.02,
+      });
+    case 'celebridade-m':
+      return dressCharacter({
+        ...base, sunglasses: true, beard: hair,
+        torso: streetTorso(primary, accent), sleeve: primary,
+        pants: 0x22242e, shoe: accent, accessory: starMic, scale: 1.05,
+      });
+    case 'turista-f':
+    case 'turista-m':
+      return dressCharacter({
+        ...base, hat: 'sunhat', sunglasses: true,
+        torso: hoodieTorso(primary, accent), sleeve: primary,
+        pants: 0x8a7a5a, shoe: 0x5a4632, sock: 0xffffff,
+        accessory: cameraKit, scale: 0.99,
+      });
+    case 'familia':
+      return dressCharacter({
+        ...base, torso: casualTorso(primary, accent), sleeve: primary,
+        pants: 0x4a5a6b, shoe: 0xffffff, sock: accent,
+        accessory: shoppingBag(accent, primary), scale: 0.98,
+      });
+    case 'frequente-m':
+      return dressCharacter({
+        ...base, beard: hairStyle === 'bald' ? hair : null,
+        hat: hairStyle === 'bald' ? 'flatcap' : null,
+        torso: casualTorso(primary, accent), sleeve: primary,
+        pants: 0x5a5148, shoe: 0x3a2e26,
+        accessory: shoppingBag(primary, accent), scale: 0.98,
+      });
+    case 'frequente-f':
+    default:
+      return dressCharacter({
+        ...base,
+        torso: dressTorso(primary, 0xfff3df, 'dots'), sleeve: 0xfff3df,
+        skirt: true, shoe: 0x4a3a2e,
+        accessory: shoppingBag(accent, primary), scale: 0.95,
+      });
+  }
+}
+
 // ── Fase 2: funcionários por função ──────────────────────────────────────────
 
 function uniformTorso(uniform, accent, { apron = false, vest = false, badgeTier = 0 } = {}) {

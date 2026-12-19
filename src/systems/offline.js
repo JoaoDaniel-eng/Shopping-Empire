@@ -33,6 +33,7 @@ import { recordFinanceEvent, spendableMoney } from './financeCore.js';
 import { processCareer } from './career.js';
 import { simulateInventoryOffline } from './inventory.js';
 import { processCompetition } from './competition.js';
+import { processSpecialVisitors } from './specialVisitors.js';
 
 const OFF = ECONOMY_CONFIG.offline;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -333,6 +334,16 @@ export function collectOfflineEarnings(state, now = Date.now()) {
     state,
     Math.min(720, (pending.countedMs / 60000) * (pending.efficiency ?? 0.5)),
     now,
+  );
+  // Etapa 25: visitas/fidelidade/avaliações dos especiais progridem
+  // proporcionais ao tempo contado × eficiência (teto 12h), uma vez na
+  // coleta; o dinheiro já está no líquido offline pelo fluxo — sem gasto
+  // inventado nem visita contada duas vezes.
+  processSpecialVisitors(
+    state,
+    Math.min(720, (pending.countedMs / 60000) * (pending.efficiency ?? 0.5)),
+    now,
+    { offline: true },
   );
   // Passageiros de ônibus da ausência contam uma vez, na coleta.
   if (state.mobility?.stats && pending.busPassengers > 0) {

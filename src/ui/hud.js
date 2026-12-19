@@ -25,6 +25,7 @@ import { ICONS } from './icons.js';
 import { financePanelHtml } from './financePanel.js';
 import { inventoryPanelHtml } from './inventoryPanel.js';
 import { competitionPanelHtml } from './competitionPanel.js';
+import { specialVisitorsPanelHtml } from './specialVisitorsPanel.js';
 
 const ACTIONS = [
   { id: 'construir', label: 'Construir' },
@@ -36,6 +37,7 @@ const ACTIONS = [
   { id: 'expansao', label: 'Expansão' },
   { id: 'mobilidade', label: 'Transporte' },
   { id: 'mercado', label: 'Mercado' },
+  { id: 'clientes', label: 'Clientes' },
 ];
 
 const STATUS_LABEL = {
@@ -296,7 +298,7 @@ export function createHud(root, callbacks) {
     if (id !== 'administracao') panel.classList.remove('panel-administration');
     if (id !== 'estoque') panel.classList.remove('panel-inventory');
     if (id !== 'mobilidade') panel.classList.remove('panel-mobility');
-    if (id !== 'mercado') panel.classList.remove('panel-competition');
+    if (id !== 'mercado' && id !== 'clientes') panel.classList.remove('panel-competition');
     panelBody.innerHTML = html;
     panel.hidden = false;
     panel.classList.remove('panel-in');
@@ -3170,6 +3172,81 @@ export function createHud(root, callbacks) {
     renderCompetitionPanel({ preserveScroll: true });
   }
 
+  // ── Central de Relacionamento (Etapa 25) ───────────────────────────────
+  // Mesmo padrão da Central de Mercado: re-renderiza só quando a estrutura
+  // muda (aba, presença, benefício, evento, oportunidade, avaliação nova).
+  let specialTab = 'visitantes';
+  let specialSignature = '';
+
+  function specialPanelSignature(report) {
+    return [
+      specialTab,
+      report.present.map((p) => p.def.id).join(','),
+      report.people.map((p) => `${p.visits}:${p.tier.id}:${p.unlocked ? 1 : 0}`).join(','),
+      report.program.benefits.map((b) => `${b.active ? 1 : 0}:${b.afford ? 1 : 0}:${b.gaps.length}`).join(','),
+      report.events.map((e) => `${e.active ? 1 : 0}:${e.cooldownMinutes > 0 ? 1 : 0}:${e.afford ? 1 : 0}:${e.gaps.length}`).join(','),
+      report.opportunities.map((o) => `${o.id}:${o.ready ? 1 : 0}`).join(','),
+      report.reviews.length,
+      report.history.length,
+    ].join('|');
+  }
+
+  function renderSpecialPanel({ preserveScroll = false } = {}) {
+    const report = callbacks.getSpecialReport?.();
+    if (!report) return;
+    specialSignature = specialPanelSignature(report);
+    const scroll = preserveScroll ? panel.scrollTop : 0;
+    openPanelId = null;
+    panel.classList.add('panel-competition');
+    showPanel('clientes', specialVisitorsPanelHtml(report, specialTab));
+    panelBody.querySelectorAll('[data-special-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        specialTab = btn.dataset.specialTab;
+        renderSpecialPanel();
+      });
+    });
+    panelBody.querySelectorAll('[data-special-benefit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        callbacks.onSpecialAction?.('benefit', btn.dataset.specialBenefit);
+      });
+    });
+    panelBody.querySelectorAll('[data-special-event]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        callbacks.onSpecialAction?.('event', btn.dataset.specialEvent);
+      });
+    });
+    panelBody.querySelectorAll('[data-special-claim]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        callbacks.onSpecialAction?.('claim', btn.dataset.specialClaim);
+      });
+    });
+    panelBody.querySelectorAll('[data-special-route]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        callbacks.onSpecialRoute?.(btn.dataset.specialRoute);
+      });
+    });
+    panel.scrollTop = scroll;
+  }
+
+  function openSpecialPanel(tab = null) {
+    closeBuildMenu({ notify: false });
+    closeDecorMenu({ notify: false });
+    if (tab) specialTab = tab;
+    if (openPanelId === 'clientes' && !tab) {
+      closePanel();
+      return;
+    }
+    renderSpecialPanel();
+  }
+
+  function updateSpecialPanel(force = false) {
+    if (openPanelId !== 'clientes' || (panelButtonHover && !force)) return;
+    const report = callbacks.getSpecialReport?.();
+    if (!report) return;
+    if (!force && specialPanelSignature(report) === specialSignature) return;
+    renderSpecialPanel({ preserveScroll: true });
+  }
+
   // ── Painel de missões e conquistas (Prompt 08) ───────────────────────────
   // Abas Principais/Diárias/Conquistas com progresso real, recompensas e
   // resgate. A HUD só renderiza o relatório pronto (missions.js decide) e
@@ -3194,6 +3271,7 @@ export function createHud(root, callbacks) {
     estoque: 'Produtos e estoque', carreira: 'Carreira e treinamento',
     mobilidade: 'Mobilidade e transporte',
     concorrencia: 'Concorrência e mercado regional',
+    relacionamento: 'Clientes VIP e relacionamento',
   };
 
   function missionProgressText(entry) {
@@ -4582,6 +4660,7 @@ export function createHud(root, callbacks) {
       else if (id === 'expansao') openExpansionPanel();
       else if (id === 'mobilidade') openMobilityPanel();
       else if (id === 'mercado') openCompetitionPanel();
+      else if (id === 'clientes') openSpecialPanel();
       else openInfoPanel(id);
     });
   });
@@ -4776,6 +4855,9 @@ export function createHud(root, callbacks) {
     openCompetitionPanel,
     updateCompetitionPanel,
     isCompetitionOpen: () => openPanelId === 'mercado',
+    openSpecialPanel,
+    updateSpecialPanel,
+    isSpecialOpen: () => openPanelId === 'clientes',
     openArchitecturePanel,
     updateArchitecturePanel,
     updateFloorSelector,

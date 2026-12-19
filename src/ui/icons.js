@@ -36,6 +36,8 @@ export const ICONS = {
   parking: wrap('<rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M9.5 17V7.5h3.4a3 3 0 0 1 0 6H9.5"/>'),
   // Mobilidade urbana (Etapa 23): ônibus, táxi, moto e bicicleta.
   // Concorrência regional (Etapa 24): gráfico de participação com coroa.
+  // Clientes VIP e relacionamento (Etapa 25): coroa sobre pessoas.
+  clientes: wrap('<path d="M7 8.5L6 3.8l3.4 2.4L12 3l2.6 3.2L18 3.8 17 8.5z"/><circle cx="9" cy="13" r="2.7"/><path d="M3.8 20.5c.5-2.6 2.4-3.9 5.2-3.9s4.7 1.3 5.2 3.9"/><path d="M16.8 10.8a2.4 2.4 0 1 1 .4 4.7M17.6 16.8c1.9.3 3.1 1.6 3.5 3.7"/>'),
   mercado: wrap('<path d="M4 20.5h16"/><path d="M6.5 20.5v-6M12 20.5v-10M17.5 20.5V7"/><path d="M5 9l4.5-3L14 8.5 19.5 4"/>'),
   mobilidade: wrap('<rect x="4" y="4" width="16" height="13" rx="2.5"/><path d="M4 11h16M8 20l1.5-3M16 20l-1.5-3"/><circle cx="8" cy="14.2" r="0.7" fill="currentColor"/><circle cx="16" cy="14.2" r="0.7" fill="currentColor"/>'),
   bus: wrap('<rect x="4" y="4" width="16" height="13" rx="2.5"/><path d="M4 11h16M8 20l1.5-3M16 20l-1.5-3"/><circle cx="8" cy="14.2" r="0.7" fill="currentColor"/><circle cx="16" cy="14.2" r="0.7" fill="currentColor"/>'),

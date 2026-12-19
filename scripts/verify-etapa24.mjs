@@ -162,7 +162,7 @@ const shot = async (page, name) => {
     await page.click(`[data-competition-claim="${claimable}"]`, { force: true });
     await page.waitForTimeout(600);
     const after = await page.evaluate(() => ({
-      costs: window.__SHOPPING_EMPIRE__.state.economy.totalCompetitionCosts ?? 0,
+      awardMoney: window.__SHOPPING_EMPIRE__.state.competition.stats.awardMoney ?? 0,
       awards: window.__SHOPPING_EMPIRE__.state.competition.stats.awardsWon,
     }));
     check('prêmio regional resgatado pela interface',

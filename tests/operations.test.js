@@ -339,14 +339,14 @@ test('livro-caixa: operação da segurança acumula uma vez, sem duplicar', () =
 });
 
 test('migração v15 → v16 sem sujeira/custo retroativo e saneamento', () => {
-  assert.equal(SAVE_VERSION, 23);
+  assert.equal(SAVE_VERSION, 24);
   const veteran = developedState();
   const raw = JSON.parse(JSON.stringify(veteran));
   raw.version = 15;
   delete raw.operations;
   const moneyBefore = raw.stats.money;
   const migrated = sanitizeState(raw, NOW);
-  assert.equal(migrated.version, 23);
+  assert.equal(migrated.version, 24);
   assert.equal(migrated.stats.money, moneyBefore);
   assert.equal(migrated.operations.occurrences.length, 0);
   assert.equal(migrated.economy.totalOperationalQualityCosts ?? 0, 0);
